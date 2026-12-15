@@ -48,6 +48,17 @@ def create_app() -> FastAPI:
             allow_headers=["*"],
         )
     app.include_router(router)
+
+    @app.get("/")
+    def root_index():
+        return {
+            "app": settings.app_name,
+            "status": "ok",
+            "version": settings.app_version,
+            "health": "/api/health",
+            "docs": "/docs",
+        }
+
     return app
 
 

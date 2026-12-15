@@ -5,13 +5,17 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 from pathlib import Path
+import tempfile
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_DATA_DIR = BACKEND_ROOT / "data"
+if os.getenv("VERCEL") or not os.access(str(BACKEND_ROOT), os.W_OK):
+    DEFAULT_DATA_DIR = Path(tempfile.gettempdir()) / "dynamiq_data"
+else:
+    DEFAULT_DATA_DIR = BACKEND_ROOT / "data"
 
 
 class Settings(BaseSettings):
