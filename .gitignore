@@ -10,8 +10,9 @@ venv/
 
 # Environment & secrets
 .env
+.env*
 backend/.env
-frontend/.env.local
+frontend/.env*
 *.db
 *.sqlite
 *.sqlite3
@@ -31,6 +32,7 @@ frontend/dist/
 .cache/
 .tmp/
 
-# OS / IDE
+# OS / IDE / Deploy local cache
+.vercel
 .DS_Store
 Thumbs.db
