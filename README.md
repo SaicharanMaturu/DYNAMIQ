@@ -6,12 +6,16 @@
 
 > *From Mathematical Formulation to Intelligent Physical Discovery.*
 
+[![Live Web App](https://img.shields.io/badge/Live_App-dynamiq--eta.vercel.app-white?style=for-the-badge&logo=vercel&logoColor=black)](https://dynamiq-eta.vercel.app)
+[![Live API](https://img.shields.io/badge/FastAPI_Cloud-dynamiq--api.vercel.app-000000?style=for-the-badge&logo=fastapi&logoColor=white)](https://dynamiq-api.vercel.app)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-000000?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-000000?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-LNN-000000?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/)
-[![SymPy](https://img.shields.io/badge/SymPy-Symbolic-000000?style=for-the-badge)](https://www.sympy.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-white?style=for-the-badge)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-000000?style=for-the-badge)](LICENSE)
+
+<br />
+
+**[Launch Live Web Lab (`https://dynamiq-eta.vercel.app`)](https://dynamiq-eta.vercel.app)** &nbsp;•&nbsp; **[API Docs (`https://dynamiq-api.vercel.app/docs`)](https://dynamiq-api.vercel.app/docs)**
 
 <br />
 
@@ -51,7 +55,7 @@ Instead of mocking mathematical outputs or decoupling scripts from UI, every for
 <div align="center">
 <img src="docs/screenshots/vision-equations.png" alt="DYNAMIQ Video-to-Physics Equation Discovery with Interactive Slide and Wrap" width="76%" />
 <br />
-<sub><i>Double-pendulum ODE discovery directly from video tracking with scrollable &amp; wrappable KaTeX equations.</i></sub>
+<sub><i>Video-to-Physics PCAMD 2.0 &amp; PySINDy ODE discovery directly from tracked motion with Validation PASS and scrollable/wrappable KaTeX equations.</i></sub>
 </div>
 
 ---
@@ -141,13 +145,12 @@ npx tsc --noEmit && npm run build
 
 DYNAMIQ splits cleanly into a **Next.js Frontend** + **Dockerized Scientific Python Backend**:
 
-### 1. Deploy Backend (`backend/Dockerfile`)
-Because SymPy, SciPy, PyTorch, PySINDy, and OpenCV require native Linux libraries and ~1 GB RAM:
-- **Option A — Hugging Face Spaces (Docker SDK, 16 GB Free RAM) or Railway / Fly.io:**
-  - Point to `backend/Dockerfile`
-  - Set env vars: `CORS_ORIGINS=https://your-frontend.vercel.app` (or `*` initially), `GEMINI_API_KEY` *(optional)*, `GEMINI_MODEL=gemini-3.5-flash-lite`
-- **Option B — Render Blueprint ([`render.yaml`](render.yaml)):**
-  - Connect your GitHub repo on Render and select **Blueprint** to auto-configure `dynamiq-backend` from `render.yaml` (Starter tier or higher recommended for PyTorch + OpenCV memory).
+### 1. Deploy Backend (`backend/Dockerfile.vercel` or `backend/Dockerfile`)
+Because SymPy, SciPy, PyTorch, PySINDy, and OpenCV require native Linux libraries:
+- **Option A — Vercel Container Project (`backend/Dockerfile.vercel` + `backend/.vercelignore`):**
+  - Import the repo with **Root Directory** set to `backend` (auto-detected as `Container`). Set `CORS_ORIGINS=*` (or your frontend domain) and optional `GEMINI_API_KEY`.
+- **Option B — Persistent Container Host (Hugging Face Spaces Docker, Railway, or [`render.yaml`](render.yaml)):**
+  - Recommended when handling video uploads `> 4.5 MB` or persistent SQLite disk storage across sessions.
 
 ### 2. Deploy Frontend on Vercel (Free)
 1. Import the GitHub repo in **Vercel** and set **Root Directory** to `frontend`.
