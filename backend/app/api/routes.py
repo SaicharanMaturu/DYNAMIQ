@@ -1162,21 +1162,88 @@ def _save_vision_bundle(
     return result
 
 
-def _load_vision_bundle(video_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+def _rehydrate_sample_bundle(video_id: str, need_analysis: bool = True) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """Re-create deterministic synthetic sample assets if a stateless container lacks /tmp files."""
+    matched_scenario: str | None = None
+    for sc in ("double_pendulum", "spring_mass", "projectile", "pendulum", "rotational"):
+        if video_id.startswith(f"sample_{sc}_"):
+            matched_scenario = sc
+            break
+    if matched_scenario is None:
+        return None
+    settings = get_settings()
+    video_path = settings.upload_dir / f"{video_id}.mp4"
+    sample_info = generate_sample_motion_video(video_path, scenario=matched_scenario)
+    motion_model_map = {
+        "projectile": "projectile",
+        "pendulum": "pendulum",
+        "spring_mass": "oscillator",
+        "double_pendulum": "double_pendulum",
+        "rotational": "rotational_motion",
+    }
+    origin_map = {
+        "projectile": "bottom_left",
+        "pendulum": "top_center",
+        "spring_mass": "first_frame",
+        "double_pendulum": "top_center",
+        "rotational": "top_center",
+    }
+    eff_tracker = "dual_color" if matched_scenario == "double_pendulum" else "color_hsv"
+    cfg = {
+        "tracker_method": eff_tracker,
+        "pixels_per_meter": sample_info["pixels_per_meter"],
+        "origin_mode": origin_map[matched_scenario],
+        "motion_model": motion_model_map[matched_scenario],
+        "use_kalman": False,
+        "is_calibrated": False,
+    }
+    if not need_analysis:
+        meta = {
+            "video_id": video_id,
+            "video_path": str(video_path),
+            "config": cfg,
+            "ground_truth": sample_info["ground_truth"],
+            "is_sample": True,
+        }
+        return meta, {}
+    analysis = analyze_motion_video(
+        video_path=video_path,
+        tracker_method=eff_tracker,
+        pixels_per_meter=None,
+        origin_mode=origin_map[matched_scenario],
+        motion_model=motion_model_map[matched_scenario],
+        use_kalman=False,
+        is_calibrated=False,
+    )
+    saved = _save_vision_bundle(
+        video_id, video_path, cfg, analysis, ground_truth=sample_info["ground_truth"], is_sample=True
+    )
+    with _VISION_BUNDLE_LOCK:
+        cached = _VISION_BUNDLE_CACHE.get(video_id)
+        if cached is not None:
+            return cached
+    return {"video_id": video_id, "video_path": str(video_path), "config": cfg, "is_sample": True}, saved
+
+
+def _load_vision_bundle(video_id: str, need_analysis: bool = True) -> tuple[dict[str, Any], dict[str, Any]]:
     vid = _validate_video_id(video_id)
     with _VISION_BUNDLE_LOCK:
         cached = _VISION_BUNDLE_CACHE.get(vid)
-        if cached is not None:
+        if cached is not None and (cached[1] or not need_analysis):
             _VISION_BUNDLE_CACHE.move_to_end(vid)
             return cached
     settings = get_settings()
     meta_path = settings.upload_dir / f"{vid}.meta.json"
     res_path = settings.upload_dir / f"{vid}.result.json"
     if not meta_path.exists():
+        hydrated = _rehydrate_sample_bundle(vid, need_analysis=need_analysis)
+        if hydrated is not None:
+            return hydrated
         raise HTTPException(status_code=404, detail=f"Video session '{video_id}' not found.")
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     res = json.loads(res_path.read_text(encoding="utf-8")) if res_path.exists() else {}
-    _cache_vision_bundle(vid, meta, res)
+    if res or not need_analysis:
+        _cache_vision_bundle(vid, meta, res)
     return meta, res
 
 
@@ -1326,7 +1393,7 @@ def api_vision_frame(
     show_overlay: bool = Query(True),
     fmt: str = Query("png"),
 ) -> Response:
-    meta, res = _load_vision_bundle(video_id)
+    meta, res = _load_vision_bundle(video_id, need_analysis=show_overlay)
     vpath = Path(meta["video_path"])
     overlay: dict[str, Any] | None = None
     if show_overlay and res:

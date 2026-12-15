@@ -263,18 +263,28 @@ export default function VideoToPhysicsLabPage() {
     if (inflight) return inflight;
 
     const promise = new Promise<HTMLImageElement | null>((resolve) => {
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.onload = () => {
-        frameCacheRef.current.set(key, img);
-        inflightFrameRef.current.delete(key);
-        resolve(img);
+      let attempt = 0;
+      const tryFetch = () => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          frameCacheRef.current.set(key, img);
+          inflightFrameRef.current.delete(key);
+          resolve(img);
+        };
+        img.onerror = () => {
+          if (attempt < 1) {
+            attempt += 1;
+            window.setTimeout(tryFetch, 150);
+          } else {
+            inflightFrameRef.current.delete(key);
+            resolve(null);
+          }
+        };
+        const sep = attempt > 0 ? `&retry=${attempt}` : "";
+        img.src = `${visionFrameUrl(vid, fIdx, false, "jpg")}${sep}`;
       };
-      img.onerror = () => {
-        inflightFrameRef.current.delete(key);
-        resolve(null);
-      };
-      img.src = visionFrameUrl(vid, fIdx, false, "jpg");
+      tryFetch();
     });
     inflightFrameRef.current.set(key, promise);
     return promise;
