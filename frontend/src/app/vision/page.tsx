@@ -59,26 +59,138 @@ export default function VideoToPhysicsLabPage() {
   const [loading, setLoading] = useState<boolean>(false);
   const [physicsLoading, setPhysicsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const frameCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const inflightFrameRef = useRef<Map<string, Promise<HTMLImageElement | null>>>(new Map());
   const framePosIdxRef = useRef<number>(0);
+  const uploadedFileRef = useRef<File | null>(null);
+  const uploadedFramesRef = useRef<{ framesB64: string[]; fps: number } | null>(null);
 
   const hsvBounds = () => {
     if (hsvPreset === "cyan") return { lo: [80, 80, 80], hi: [110, 255, 255] };
     return { lo: [5, 100, 100], hi: [30, 255, 255] };
   };
 
+  const warmFrameCacheFromDataUrls = async (vid: string, framesB64: string[]) => {
+    await Promise.all(
+      framesB64.map(
+        (src, idx) =>
+          new Promise<void>((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+              frameCacheRef.current.set(`${vid}:${idx}`, img);
+              resolve();
+            };
+            img.onerror = () => resolve();
+            img.src = src;
+          })
+      )
+    );
+  };
+
+  const extractVideoFramesInBrowser = (
+    file: File
+  ): Promise<{ framesB64: string[]; fps: number } | null> => {
+    return new Promise((resolve) => {
+      if (typeof document === "undefined") {
+        resolve(null);
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      const video = document.createElement("video");
+      video.preload = "auto";
+      video.muted = true;
+      video.playsInline = true;
+
+      let settled = false;
+      const finish = (out: { framesB64: string[]; fps: number } | null) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(guardTimer);
+        URL.revokeObjectURL(url);
+        resolve(out);
+      };
+
+      const guardTimer = window.setTimeout(() => finish(null), 15000);
+      video.onerror = () => finish(null);
+
+      video.onloadedmetadata = async () => {
+        try {
+          const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+          if (!dur || !video.videoWidth || !video.videoHeight) {
+            finish(null);
+            return;
+          }
+          const targetW = Math.min(640, video.videoWidth);
+          const targetH = Math.max(120, Math.round((video.videoHeight * targetW) / video.videoWidth));
+          let sampleCount = Math.min(115, Math.max(20, Math.round(dur * 20)));
+          let effFps = sampleCount / dur;
+
+          const off = document.createElement("canvas");
+          off.width = targetW;
+          off.height = targetH;
+          const ctx = off.getContext("2d");
+          if (!ctx) {
+            finish(null);
+            return;
+          }
+
+          const seekTo = (t: number) =>
+            new Promise<void>((resSeek) => {
+              let done = false;
+              const onSeeked = () => {
+                if (!done) {
+                  done = true;
+                  video.removeEventListener("seeked", onSeeked);
+                  resSeek();
+                }
+              };
+              video.addEventListener("seeked", onSeeked);
+              video.currentTime = Math.min(Math.max(0, t), Math.max(0, dur - 0.01));
+              window.setTimeout(onSeeked, 450);
+            });
+
+          const framesB64: string[] = [];
+          const span = Math.max(0.02, dur - 0.02);
+          for (let i = 0; i < sampleCount; i++) {
+            await seekTo((i / Math.max(1, sampleCount - 1)) * span);
+            ctx.drawImage(video, 0, 0, targetW, targetH);
+            framesB64.push(off.toDataURL("image/jpeg", 0.72));
+          }
+
+          // Keep payload strictly below Vercel's 4.5 MB limit
+          let packed = framesB64;
+          while (
+            packed.length > 20 &&
+            packed.reduce((acc, s) => acc + s.length, 0) > 2_900_000
+          ) {
+            packed = packed.filter((_, idx) => idx % 2 === 0);
+            effFps = packed.length / dur;
+          }
+          finish({ framesB64: packed, fps: Math.max(5, Number(effFps.toFixed(2))) });
+        } catch {
+          finish(null);
+        }
+      };
+
+      video.src = url;
+    });
+  };
+
   // Load a calibration sample scenario cleanly
   const loadSampleScenario = async (scenario: string, calibrated = true) => {
     setLoading(true);
     setError(null);
+    setUploadNotice(null);
     setPlaying(false);
     setToPhysicsRes(null);
     setManualPoints({});
     setRoi(null);
+    uploadedFileRef.current = null;
+    uploadedFramesRef.current = null;
     try {
       const res = await apiRequest("/api/vision/sample", {
         method: "POST",
@@ -114,17 +226,69 @@ export default function VideoToPhysicsLabPage() {
     loadSampleScenario("pendulum", false);
   }, []);
 
-  // Upload user's real physics video (MP4, AVI, MOV) starting intentionally uncalibrated & auto-detecting motion
+  // Upload user's real physics video (MP4, AVI, MOV) with automatic cloud compression for >3.5MB files
   const handleFileUpload = async (file: File) => {
     setLoading(true);
     setError(null);
+    setUploadNotice(null);
     setPlaying(false);
     setToPhysicsRes(null);
     setManualPoints({});
     setRoi(null);
     setCalibP1(null);
     setCalibP2(null);
+    uploadedFileRef.current = file;
+    uploadedFramesRef.current = null;
+
+    const hsv = hsvBounds();
+    const sizeMB = (file.size / (1024 * 1024)).toFixed(2);
+    const shouldCompressForCloud = file.size > 3.5 * 1024 * 1024;
+
+    const analyzeViaFrames = async (packed: { framesB64: string[]; fps: number }) => {
+      uploadedFramesRef.current = packed;
+      setUploadNotice(
+        `Uploading ${packed.framesB64.length} compressed frames (${packed.fps.toFixed(1)} fps) for OpenCV analysis...`
+      );
+      const res = await apiRequest("/api/vision/analyze-frames", {
+        method: "POST",
+        body: JSON.stringify({
+          filename: file.name,
+          fps: packed.fps,
+          frames_b64: packed.framesB64,
+          tracker_method: trackerMethod,
+          motion_model: "auto",
+          origin_mode: originMode,
+          is_calibrated: false,
+          use_kalman: useKalman,
+          hsv_lower: hsv.lo,
+          hsv_upper: hsv.hi,
+        }),
+      });
+      await warmFrameCacheFromDataUrls(res.video_id, packed.framesB64);
+      setAnalysis(res);
+      setVideoId(res.video_id);
+      setFramePosIdx(0);
+      setIsCalibrated(false);
+      setPpmInput("");
+      setMotionModel("auto");
+      setUploadNotice(null);
+    };
+
     try {
+      if (shouldCompressForCloud) {
+        setUploadNotice(
+          `Compressing ${file.name} (${sizeMB} MB) client-side so it fits cleanly within cloud upload limits...`
+        );
+        const packed = await extractVideoFramesInBrowser(file);
+        if (!packed || packed.framesB64.length < 5) {
+          throw new Error(
+            `${file.name} (${sizeMB} MB) exceeds Vercel's 4.5 MB upload limit and its video codec could not be decoded in browser for compression. Convert to H.264 MP4 (< 4 MB or browser-playable) or run DYNAMIQ locally.`
+          );
+        }
+        await analyzeViaFrames(packed);
+        return;
+      }
+
       const fd = new FormData();
       fd.append("file", file);
       fd.append("tracker_method", trackerMethod);
@@ -132,7 +296,6 @@ export default function VideoToPhysicsLabPage() {
       fd.append("origin_mode", originMode);
       fd.append("is_calibrated", "false");
       fd.append("use_kalman", String(useKalman));
-      const hsv = hsvBounds();
       fd.append("hsv_h_min", String(hsv.lo[0]));
       fd.append("hsv_s_min", String(hsv.lo[1]));
       fd.append("hsv_v_min", String(hsv.lo[2]));
@@ -140,23 +303,48 @@ export default function VideoToPhysicsLabPage() {
       fd.append("hsv_s_max", String(hsv.hi[1]));
       fd.append("hsv_v_max", String(hsv.hi[2]));
 
-      const resp = await fetch(`${API_BASE_URL}/api/vision/upload`, {
-        method: "POST",
-        body: fd,
-      });
-      if (!resp.ok) {
-        const errBody = await resp.json().catch(() => ({}));
-        throw new Error(errBody.detail || `Upload failed (${resp.status})`);
+      let res: any = null;
+      try {
+        const resp = await fetch(`${API_BASE_URL}/api/vision/upload`, {
+          method: "POST",
+          body: fd,
+        });
+        if (!resp.ok) {
+          const errBody = await resp.json().catch(() => ({}));
+          throw new Error(errBody.detail || `HTTP ${resp.status}`);
+        }
+        res = await resp.json();
+      } catch (directErr: any) {
+        // Fallback: if edge rejected payload (413/CORS/fetch) try client-side frame extraction
+        setUploadNotice(`Direct upload interrupted (${directErr?.message || "network"}); trying browser frame extraction...`);
+        const packed = await extractVideoFramesInBrowser(file);
+        if (packed && packed.framesB64.length >= 5) {
+          await analyzeViaFrames(packed);
+          return;
+        }
+        throw new Error(
+          directErr?.message === "Failed to fetch"
+            ? `Upload request failed (${file.name}, ${sizeMB} MB). Cloud edge rejects raw uploads above 4.5 MB or non-H.264 codecs that browsers cannot pre-compress.`
+            : directErr?.message || "Video upload failed."
+        );
       }
-      const res = await resp.json();
+
+      // Warm browser playback cache locally too so stateless containers never 404 frames
+      const localFrames = await extractVideoFramesInBrowser(file);
+      if (localFrames && localFrames.framesB64.length >= 5 && res?.video_id) {
+        uploadedFramesRef.current = localFrames;
+        await warmFrameCacheFromDataUrls(res.video_id, localFrames.framesB64);
+      }
       setAnalysis(res);
       setVideoId(res.video_id);
       setFramePosIdx(0);
       setIsCalibrated(false);
       setPpmInput("");
       setMotionModel("auto");
+      setUploadNotice(null);
     } catch (e: any) {
-      setError(e.message);
+      setError(e?.message || "Video upload failed.");
+      setUploadNotice(null);
     } finally {
       setLoading(false);
     }
@@ -185,27 +373,29 @@ export default function VideoToPhysicsLabPage() {
     const effModel = overrides?.mModel ?? motionModel;
     const lengthMeters = calibUnit === "cm" ? calibLengthVal / 100.0 : calibLengthVal;
 
+    const payload = {
+      tracker_method: trackerMethod,
+      motion_model: effModel,
+      is_calibrated: effCal || Boolean(effP1 && effP2),
+      pixels_per_meter: ppmInput ? Number(ppmInput) : null,
+      calib_point1: effP1,
+      calib_point2: effP2,
+      calib_length_m: effP1 && effP2 ? lengthMeters : null,
+      camera_tilt_deg: cameraTilt,
+      origin_mode: originMode,
+      use_kalman: useKalman,
+      hsv_lower: hsv.lo,
+      hsv_upper: hsv.hi,
+      roi: effRoi,
+      manual_points: Object.fromEntries(
+        Object.entries(effManual).map(([k, v]) => [String(k), v])
+      ),
+    };
+
     try {
       const res = await apiRequest(`/api/vision/reanalyze/${encodeURIComponent(videoId)}`, {
         method: "POST",
-        body: JSON.stringify({
-          tracker_method: trackerMethod,
-          motion_model: effModel,
-          is_calibrated: effCal || Boolean(effP1 && effP2),
-          pixels_per_meter: ppmInput ? Number(ppmInput) : null,
-          calib_point1: effP1,
-          calib_point2: effP2,
-          calib_length_m: effP1 && effP2 ? lengthMeters : null,
-          camera_tilt_deg: cameraTilt,
-          origin_mode: originMode,
-          use_kalman: useKalman,
-          hsv_lower: hsv.lo,
-          hsv_upper: hsv.hi,
-          roi: effRoi,
-          manual_points: Object.fromEntries(
-            Object.entries(effManual).map(([k, v]) => [String(k), v])
-          ),
-        }),
+        body: JSON.stringify(payload),
       });
       setAnalysis(res);
       setIsCalibrated(Boolean(res.video_metadata?.is_calibrated));
@@ -213,6 +403,31 @@ export default function VideoToPhysicsLabPage() {
         setPpmInput(String(Number(res.video_metadata.pixels_per_meter).toFixed(2)));
       }
     } catch (e: any) {
+      if (uploadedFramesRef.current && String(e?.message || "").includes("not found")) {
+        try {
+          const packed = uploadedFramesRef.current;
+          const res = await apiRequest("/api/vision/analyze-frames", {
+            method: "POST",
+            body: JSON.stringify({
+              filename: uploadedFileRef.current?.name || "upload.mp4",
+              fps: packed.fps,
+              frames_b64: packed.framesB64,
+              ...payload,
+            }),
+          });
+          await warmFrameCacheFromDataUrls(res.video_id, packed.framesB64);
+          setAnalysis(res);
+          setVideoId(res.video_id);
+          setIsCalibrated(Boolean(res.video_metadata?.is_calibrated));
+          if (res.video_metadata?.pixels_per_meter) {
+            setPpmInput(String(Number(res.video_metadata.pixels_per_meter).toFixed(2)));
+          }
+          return;
+        } catch (innerErr: any) {
+          setError(innerErr.message);
+          return;
+        }
+      }
       setError(e.message);
     } finally {
       setLoading(false);
@@ -229,6 +444,7 @@ export default function VideoToPhysicsLabPage() {
         body: JSON.stringify({
           system_id: motionModel === "auto" ? null : motionModel,
           allow_dimensionless_pendulum: true,
+          analysis_snapshot: analysis,
         }),
       });
       setToPhysicsRes(res);
@@ -248,7 +464,13 @@ export default function VideoToPhysicsLabPage() {
   }, [clampedPosIdx]);
 
   useEffect(() => {
-    frameCacheRef.current.clear();
+    if (videoId) {
+      for (const k of Array.from(frameCacheRef.current.keys())) {
+        if (!k.startsWith(`${videoId}:`)) frameCacheRef.current.delete(k);
+      }
+    } else {
+      frameCacheRef.current.clear();
+    }
     inflightFrameRef.current.clear();
     framePosIdxRef.current = 0;
   }, [videoId]);
@@ -578,6 +800,11 @@ export default function VideoToPhysicsLabPage() {
               </button>
             )}
           </div>
+          {uploadNotice && (
+            <div className="rounded-lg border border-white/15 bg-white/[0.04] px-3 py-2 text-[11px] font-mono text-zinc-200">
+              {uploadNotice}
+            </div>
+          )}
           <div className="text-[11px] text-slate-400">
             Or test OpenCV tracking on synthetic calibration videos rendered from ground-truth ODE simulations:
           </div>

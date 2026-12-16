@@ -68,6 +68,7 @@ from app.engines.validation import run_and_validate, validate_simulation
 from app.engines.vision import (
     CAMERA_LIMITATIONS,
     analyze_motion_video,
+    assemble_frames_to_mp4,
     generate_sample_motion_video,
     inspect_video_metadata,
     render_video_frame_png,
@@ -253,11 +254,32 @@ class VisionReanalyzeRequest(BaseModel):
     manual_points: dict[str, list[float]] | None = None
 
 
+class VisionFramesAnalyzeRequest(BaseModel):
+    filename: str = "upload.mp4"
+    fps: float = 30.0
+    frames_b64: list[str]
+    tracker_method: str = "color_hsv"
+    pixels_per_meter: float | None = 100.0
+    origin_mode: str = "bottom_left"
+    motion_model: str = "auto"
+    hsv_lower: list[int] = Field(default_factory=lambda: [5, 100, 100])
+    hsv_upper: list[int] = Field(default_factory=lambda: [30, 255, 255])
+    use_kalman: bool = False
+    is_calibrated: bool = False
+    calib_point1: list[float] | None = None
+    calib_point2: list[float] | None = None
+    calib_length_m: float | None = None
+    camera_tilt_deg: float = 0.0
+    roi: list[int] | None = None
+    manual_points: dict[str, list[float]] | None = None
+
+
 class VisionToPhysicsRequest(BaseModel):
     system_id: str | None = None
     allow_dimensionless_pendulum: bool = True
     noise_override: float = 0.0
     dataset_name: str | None = None
+    analysis_snapshot: dict[str, Any] | None = None
 
 
 class DatasetCreateRequest(BaseModel):
@@ -1330,6 +1352,74 @@ async def api_vision_upload(
         raise HTTPException(status_code=400, detail=f"Video analysis failed: {exc}") from exc
 
 
+@router.post("/vision/analyze-frames")
+def api_vision_analyze_frames(req: VisionFramesAnalyzeRequest) -> dict[str, Any]:
+    """Assemble browser-extracted JPEG frames into a trackable sequence and run OpenCV analysis."""
+    settings = get_settings()
+    video_id = f"vid_{uuid.uuid4().hex[:10]}"
+    dest = settings.upload_dir / f"{video_id}.mp4"
+    try:
+        assemble_frames_to_mp4(req.frames_b64, dest, fps=req.fps)
+        calib_p1 = (
+            (float(req.calib_point1[0]), float(req.calib_point1[1]))
+            if req.calib_point1 and len(req.calib_point1) == 2
+            else None
+        )
+        calib_p2 = (
+            (float(req.calib_point2[0]), float(req.calib_point2[1]))
+            if req.calib_point2 and len(req.calib_point2) == 2
+            else None
+        )
+        roi_parsed = tuple(int(v) for v in req.roi) if req.roi and len(req.roi) == 4 else None
+        manual_parsed = (
+            {int(k): (float(v[0]), float(v[1])) for k, v in req.manual_points.items()}
+            if req.manual_points
+            else None
+        )
+        hsv_lo = (int(req.hsv_lower[0]), int(req.hsv_lower[1]), int(req.hsv_lower[2]))
+        hsv_hi = (int(req.hsv_upper[0]), int(req.hsv_upper[1]), int(req.hsv_upper[2]))
+        analysis = analyze_motion_video(
+            video_path=dest,
+            tracker_method=req.tracker_method,
+            pixels_per_meter=req.pixels_per_meter,
+            fps_override=req.fps,
+            origin_mode=req.origin_mode,
+            motion_model=req.motion_model,
+            hsv_lower=hsv_lo,
+            hsv_upper=hsv_hi,
+            use_kalman=req.use_kalman,
+            is_calibrated=req.is_calibrated,
+            calib_point1=calib_p1,
+            calib_point2=calib_p2,
+            calib_length_m=req.calib_length_m,
+            camera_tilt_deg=req.camera_tilt_deg,
+            roi=roi_parsed,  # type: ignore[arg-type]
+            manual_points=manual_parsed,
+        )
+        if analysis.get("video_metadata"):
+            analysis["video_metadata"]["filename"] = req.filename
+        cfg = {
+            "tracker_method": req.tracker_method,
+            "pixels_per_meter": req.pixels_per_meter,
+            "fps_override": req.fps,
+            "origin_mode": req.origin_mode,
+            "motion_model": req.motion_model,
+            "hsv_lower": list(hsv_lo),
+            "hsv_upper": list(hsv_hi),
+            "use_kalman": req.use_kalman,
+            "is_calibrated": req.is_calibrated,
+            "calib_point1": list(calib_p1) if calib_p1 else None,
+            "calib_point2": list(calib_p2) if calib_p2 else None,
+            "calib_length_m": req.calib_length_m,
+            "camera_tilt_deg": req.camera_tilt_deg,
+            "roi": list(roi_parsed) if roi_parsed else None,
+            "manual_points": {str(k): list(v) for k, v in (manual_parsed or {}).items()},
+        }
+        return _save_vision_bundle(video_id, dest, cfg, analysis, is_sample=False)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Frame sequence analysis failed: {exc}") from exc
+
+
 @router.post("/vision/sample")
 def api_vision_sample(req: SampleVisionRequest) -> dict[str, Any]:
     settings = get_settings()
@@ -1526,7 +1616,14 @@ def api_vision_to_physics(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Send tracked motion data directly to Dataset storage, PCAMD 2.0, SINDy, Parameter Estimation, Simulation & Validation."""
-    meta, res = _load_vision_bundle(video_id)
+    try:
+        meta, res = _load_vision_bundle(video_id)
+    except HTTPException as exc:
+        if exc.status_code == 404 and req.analysis_snapshot:
+            meta = {"video_id": video_id, "ground_truth": req.analysis_snapshot.get("sample_ground_truth")}
+            res = req.analysis_snapshot
+        else:
+            raise
     traj = res.get("trajectory", {})
     if not traj or not traj.get("time"):
         raise HTTPException(status_code=400, detail="Video has no extracted trajectory.")

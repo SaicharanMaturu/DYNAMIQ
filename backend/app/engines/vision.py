@@ -27,7 +27,42 @@ from app.engines.simulation import run_simulation
 _FRAME_CACHE: OrderedDict[str, list[np.ndarray]] = OrderedDict()
 _FRAME_CACHE_LOCK = Lock()
 _MAX_CACHED_VIDEOS = 4
-_MAX_CACHED_FRAMES_PER_VIDEO = 600
+_MAX_CACHED_FRAMES_PER_VIDEO = 260
+
+
+def assemble_frames_to_mp4(
+    frames_b64: list[str],
+    output_path: Path,
+    fps: float = 30.0,
+) -> Path:
+    """Decode client-extracted JPEG/PNG frames into an MP4 file and warm LRU frame cache."""
+    if len(frames_b64) < 5:
+        raise ValueError("At least 5 frames are required to assemble a trackable motion sequence.")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    decoded: list[np.ndarray] = []
+    for raw_item in frames_b64[:_MAX_CACHED_FRAMES_PER_VIDEO]:
+        payload = raw_item.split(",", 1)[1] if "," in raw_item else raw_item
+        arr = np.frombuffer(base64.b64decode(payload), dtype=np.uint8)
+        img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if img is not None:
+            decoded.append(img)
+    if len(decoded) < 5:
+        raise ValueError("Could not decode at least 5 valid frames from client upload.")
+    h, w = decoded[0].shape[:2]
+    eff_fps = float(max(1.0, min(120.0, fps)))
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")  # type: ignore[attr-defined]
+    writer = cv2.VideoWriter(str(output_path), fourcc, eff_fps, (w, h))
+    if not writer.isOpened():
+        raise RuntimeError("OpenCV VideoWriter failed to initialize compressed sequence.")
+    try:
+        for frm in decoded:
+            if frm.shape[0] != h or frm.shape[1] != w:
+                frm = cv2.resize(frm, (w, h))
+            writer.write(frm)
+    finally:
+        writer.release()
+    _cache_video_frames(output_path, decoded)
+    return output_path
 
 
 def _cache_video_frames(video_path: Path, frames: list[np.ndarray]) -> None:
@@ -103,15 +138,15 @@ CAMERA_LIMITATIONS: list[dict[str, str]] = [
 ]
 
 
-def _encode_frame_png_base64(frame: np.ndarray, max_width: int = 560) -> str:
+def _encode_frame_png_base64(frame: np.ndarray, max_width: int = 520) -> str:
     h, w = frame.shape[:2]
     if w > max_width:
         scale = max_width / float(w)
         frame = cv2.resize(frame, (max_width, max(1, int(round(h * scale)))))
-    ok, buf = cv2.imencode(".png", frame)
+    ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
     if not ok:
         return ""
-    return "data:image/png;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
+    return "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
 
 
 def inspect_video_metadata(video_path: Path, sample_frames: int = 8) -> dict[str, Any]:
@@ -852,7 +887,8 @@ def analyze_motion_video(
 
             if centroid is not None:
                 prev_pt = centroid
-            raw_frames.append(frame)
+            if len(raw_frames) < _MAX_CACHED_FRAMES_PER_VIDEO:
+                raw_frames.append(frame)
             obs_u.append(centroid[0] if centroid is not None else None)
             obs_v.append(centroid[1] if centroid is not None else None)
             obs_bboxes.append(bbox)
@@ -1167,7 +1203,10 @@ def analyze_motion_video(
         )
         for pos in sample_positions:
             f_idx = frame_indices[pos]
-            vis = raw_frames[f_idx].copy()
+            base_frm = raw_frames[f_idx] if f_idx < len(raw_frames) else _get_cached_frame(video_path, f_idx)
+            if base_frm is None:
+                continue
+            vis = base_frm.copy()
             if pos > 0:
                 cv2.polylines(vis, [pts_poly[: pos + 1]], isClosed=False, color=(255, 220, 40), thickness=2)
                 if pts_poly2 is not None:
