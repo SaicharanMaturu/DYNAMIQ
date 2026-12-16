@@ -7,7 +7,7 @@ import { AppShell } from "@/components/AppShell";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["500", "600", "700"],
+  weight: ["400", "500", "600", "700"],
   variable: "--font-jakarta",
 });
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
@@ -29,7 +29,7 @@ export default function RootLayout({
       data-theme="obsidian"
       className={`${inter.variable} ${jakarta.variable} ${mono.variable} dark`}
     >
-      <body className="font-sans antialiased selection:bg-white/20 selection:text-white">
+      <body className="font-sans antialiased selection:bg-cyan-500/25">
         <AppShell>{children}</AppShell>
       </body>
     </html>

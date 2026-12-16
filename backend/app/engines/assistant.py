@@ -27,11 +27,16 @@ CRITICAL SCIENTIFIC INTEGRITY RULES:
 1. You must NEVER independently invent, estimate, or mentally compute numerical simulation results, derivatives, errors, or discovered equation coefficients.
 2. ALL mathematical formulas, numerical states, error metrics, conservation checks, SINDy/PCAMD equations, and LNN metrics MUST come strictly from the verified JSON block provided under <VERIFIED_ENGINE_OUTPUTS>.
 3. If a required calculation is absent from <VERIFIED_ENGINE_OUTPUTS>, explicitly state that the corresponding DYNAMIQ engine must be run first instead of guessing numbers.
-4. Always separate your response clearly into:
-   - **Verified Engine Outputs** (citing exact equations and numbers from the provided engine data)
-   - **Scientific Explanation** (physical intuition, mathematical interpretation, comparison of analytical vs numerical/AI models, and domain assumptions/limitations).
-5. Use clear LaTeX notation ($...$ or $$...$$) when displaying equations from verified outputs.
-6. Never make unverified claims of research novelty or superiority for PCAMD; describe its empirical accuracy/consistency trade-offs strictly from the observed metrics."""
+4. Structure every answer clearly using clean Markdown, KaTeX math ($...$ inline and $$...$$ on its own lines for display equations), and compact Markdown tables when comparing checks or solvers:
+   ## 1. Executive Answer
+   Direct, high-clarity summary directly answering the researcher's question grounded in verified results.
+   ## 2. Verified Engine Outputs & Mathematical Evidence
+   Present the exact governing equations, discovered ODEs, conservation metrics, validation table, and/or vision measurements strictly from <VERIFIED_ENGINE_OUTPUTS>.
+   ## 3. Physical Intuition & Model Comparison
+   Explain WHY the physical system exhibits these dynamics, conservation or dissipation laws, and how analytical, numerical, sparse-discovery (SINDy/PCAMD 2.0), or neural (LNN) approaches compare.
+   ## 4. Assumptions & Applicability Limits
+   Concise statement of modeling assumptions, coordinate/calibration requirements, and numerical/experimental validity boundaries.
+5. Never make unverified claims of research novelty or superiority for PCAMD; describe its empirical accuracy/consistency trade-offs strictly from the observed metrics."""
 
 
 def _compact_verified_context(
@@ -180,34 +185,72 @@ def _generate_fallback_response(
     facts: dict[str, Any],
     fallback_reason: str,
 ) -> str:
-    """Deterministic, zero-hallucination scientific explanation grounded strictly in verified facts."""
+    """Deterministic, zero-hallucination structured scientific explanation grounded strictly in verified facts."""
     lines: list[str] = []
     lines.append(
-        f"> **Assistant Mode: Verified Engine Grounded Fallback** ({fallback_reason})\n"
+        f"> **Assistant Mode: Verified Engine Synthesis** ({fallback_reason})\n"
     )
-    lines.append("### Verified Engine Outputs")
-
     sys_info = facts.get("system")
-    if sys_info:
-        lines.append(
-            f"- **System:** {sys_info['name']} (`{sys_info['id']}`, {sys_info['dof']} DoF) — Domains: {', '.join(sys_info['domains'])}"
-        )
-
     deriv = facts.get("derivation")
-    if deriv:
-        lines.append(f"- **Kinetic Energy $T$:** `{deriv.get('kinetic_energy')}`")
-        lines.append(f"- **Potential Energy $V$:** `{deriv.get('potential_energy')}`")
-        lines.append(f"- **Lagrangian $L = T - V$:** `{deriv.get('lagrangian')}`")
-        if deriv.get("governing_equations"):
-            lines.append("- **Derived Governing ODE(s):** " + "; ".join(f"`{eq}`" for eq in deriv["governing_equations"]))
-
     sim = facts.get("simulation")
+    val = facts.get("validation")
+    disc = facts.get("discovery")
+    dl = facts.get("deep_learning")
+    vis = facts.get("vision")
+    p2 = facts.get("pcamd_v2")
+    num = facts.get("numerical")
+
+    # Section 1: Direct Executive Answer
+    lines.append("## 1. Executive Answer")
+    exec_bullets: list[str] = []
+    if sys_info:
+        exec_bullets.append(
+            f"**{sys_info['name']}** (`{sys_info['id']}`, {sys_info['dof']} DoF) spans {', '.join(sys_info['domains'])}."
+        )
+    if deriv and deriv.get("governing_equations"):
+        exec_bullets.append(
+            f"Symbolic Euler-Lagrange derivation yields `{' ; '.join(str(g) for g in deriv['governing_equations'])}`."
+        )
+    if p2 and p2.get("equations"):
+        eqs = "; ".join(e.get("equation", str(e)) for e in p2["equations"])
+        s = p2.get("selected_summary") or {}
+        exec_bullets.append(
+            f"PCAMD 2.0 discovered `{eqs}` (consistency score `{s.get('physical_consistency_score')}`, val NRMSE `{s.get('val_rollout_nrmse')}`)."
+        )
+    if vis:
+        meta = vis.get("video_metadata", {})
+        mc = vis.get("motion_classification", {})
+        exec_bullets.append(
+            f"Vision pipeline classified motion as `{mc.get('predicted_category', 'unknown')}` across {meta.get('tracked_frames')}/{meta.get('total_frames_read')} frames ({'calibrated metric units' if meta.get('is_calibrated') else 'pixel-only uncalibrated units'})."
+        )
+    if val:
+        exec_bullets.append(f"Independent physics validation verdict: **`{val.get('overall_status', '').upper()}`**.")
+    if not exec_bullets:
+        exec_bullets.append("Grounded outputs below are synthesized directly from attached DYNAMIQ engine payloads.")
+    for b in exec_bullets:
+        lines.append(f"- {b}")
+
+    # Section 2: Verified Mathematical & Numerical Evidence
+    lines.append("\n## 2. Verified Engine Outputs & Numerical Evidence")
+
+    if deriv:
+        lines.append(f"- **Kinetic Energy ($T$):** `{deriv.get('kinetic_energy')}`")
+        lines.append(f"- **Potential Energy ($V$):** `{deriv.get('potential_energy')}`")
+        lines.append(f"- **Lagrangian ($\\mathcal{{L}} = T - V$):** `{deriv.get('lagrangian')}`")
+        if deriv.get("governing_equations"):
+            lines.append("- **Governing Equation(s):** " + "; ".join(f"`{eq}`" for eq in deriv["governing_equations"]))
+
     if sim:
         en = sim.get("energy", {})
+        init_e = en.get("initial_J")
+        fin_e = en.get("final_J")
+        rel_e = en.get("max_rel_drift")
+        init_s = f"{init_e:.4f}" if isinstance(init_e, (int, float)) else str(init_e)
+        fin_s = f"{fin_e:.4f}" if isinstance(fin_e, (int, float)) else str(fin_e)
+        rel_s = f"{rel_e:.3e}" if isinstance(rel_e, (int, float)) else str(rel_e)
         lines.append(
-            f"- **Simulation (`{sim.get('integrator')}`, $\\Delta t={sim.get('dt_s')}$ s, $T={sim.get('duration_s')}$ s):** "
-            f"$E(0) = {en.get('initial_J'):.4f}$ J, $E(T) = {en.get('final_J'):.4f}$ J, "
-            f"max relative energy drift $= {en.get('max_rel_drift'):.3e}$."
+            f"- **Numerical Simulation (`{sim.get('integrator')}`, $\\Delta t={sim.get('dt_s')}\\text{{ s}}$, $T={sim.get('duration_s')}\\text{{ s}}$):** "
+            f"$E(0) = {init_s}\\text{{ J}}$, $E(T) = {fin_s}\\text{{ J}}$, max rel. drift $= {rel_s}$."
         )
         ana = sim.get("analytical_comparison", {})
         if ana.get("available") and ana.get("errors"):
@@ -218,26 +261,27 @@ def _generate_fallback_response(
             label = "Small-angle linear reference" if ana.get("is_linear_approximation") else "Exact analytical comparison"
             lines.append(f"- **{label}:** " + "; ".join(err_parts))
 
-    val = facts.get("validation")
-    if val:
-        lines.append(f"- **Physics Validation Overall:** `{val.get('overall_status', '').upper()}`")
+    if val and val.get("checks"):
+        lines.append("\n| Validation Check | Status | Summary |")
+        lines.append("| --- | --- | --- |")
         for c in val.get("checks", []):
-            lines.append(f"  - `{c['name']}`: **{c['status']}** — {c['summary']}")
+            lines.append(f"| `{c['name']}` | **{c['status']}** | {c['summary']} |")
+        lines.append("")
 
-    disc = facts.get("discovery")
     if disc:
         eqs = disc.get("discovered_equations") or []
         eq_str = "; ".join(e.get("equation", str(e)) for e in eqs)
         if eq_str:
             lines.append(f"- **AI Discovered Equations ({disc.get('method')}):** `{eq_str}`")
         if disc.get("parameter_estimates"):
-            p_str = "; ".join(
-                f"{p['parameter']}: est={p['estimated_scipy']:.4f} vs true={p['true_value']:.4f} (rel err {p['rel_error_pct']:.2f}%)"
-                for p in disc["parameter_estimates"]
-            )
-            lines.append(f"- **Parameter Estimation:** {p_str}")
+            lines.append("\n| Parameter | Estimated | Reference | Rel. Error |")
+            lines.append("| --- | --- | --- | --- |")
+            for p in disc["parameter_estimates"]:
+                lines.append(
+                    f"| `{p['parameter']}` | `{p['estimated_scipy']:.4f}` | `{p['true_value']:.4f}` | `{p['rel_error_pct']:.2f}%` |"
+                )
+            lines.append("")
 
-    dl = facts.get("deep_learning")
     if dl:
         m = dl.get("metrics", {})
         lines.append(
@@ -245,71 +289,79 @@ def _generate_fallback_response(
             f"learned Hamiltonian relative drift = `{m.get('learned_hamiltonian_rel_drift')}`."
         )
 
-    vis = facts.get("vision")
     if vis:
         meta = vis.get("video_metadata", {})
         mc = vis.get("motion_classification", {})
         inf = vis.get("parameter_inference", {})
-        cal_tag = "calibrated (m)" if meta.get("is_calibrated") else "uncalibrated (pixel space only)"
+        cal_tag = "Calibrated (m)" if meta.get("is_calibrated") else "Uncalibrated (px only)"
         lines.append(
-            f"- **Computer Vision Tracking:** tracked {meta.get('tracked_frames')}/{meta.get('total_frames_read')} frames "
-            f"at {meta.get('fps_used')} fps using `{meta.get('tracker_method')}` ({cal_tag}); "
-            f"predicted motion `{mc.get('predicted_category', inf.get('motion_model'))}`; inferred `{inf.get('estimated')}`."
+            f"- **Computer Vision Telemetry:** {meta.get('width_px')}x{meta.get('height_px')} @ {meta.get('fps_used')} fps, "
+            f"tracked {meta.get('tracked_frames')}/{meta.get('total_frames_read')} frames via `{meta.get('tracker_method')}` ({cal_tag})."
         )
+        if inf.get("estimated"):
+            lines.append(f"- **Vision Parameter Inference:** `{inf.get('estimated')}`")
 
-    p2 = facts.get("pcamd_v2")
     if p2:
         eqs = p2.get("equations") or []
         eq_str = "; ".join(e.get("equation", str(e)) for e in eqs)
         summary = p2.get("selected_summary") or {}
         lines.append(
-            f"- **PCAMD 2.0 Discovered Equations:** `{eq_str}` (active terms={summary.get('active_terms')}, "
-            f"consistency={summary.get('physical_consistency_score')}, val rollout NRMSE={summary.get('val_rollout_nrmse')})."
+            f"- **PCAMD 2.0 Selected Model:** `{eq_str}` (active terms = `{summary.get('active_terms')}`, "
+            f"consistency = `{summary.get('physical_consistency_score')}`, val rollout NRMSE = `{summary.get('val_rollout_nrmse')}`)."
         )
 
-    num = facts.get("numerical")
     if num and num.get("comparisons"):
-        parts = [
-            f"`{c['integrator']}` (RMSE={c.get('rmse_vs_dop853'):.2e}, E-drift={c.get('max_rel_energy_drift'):.2e})"
-            if isinstance(c.get("rmse_vs_dop853"), (int, float)) and isinstance(c.get("max_rel_energy_drift"), (int, float))
-            else f"`{c['integrator']}`"
-            for c in num["comparisons"]
-        ]
-        lines.append(f"- **Numerical Solver Comparison (`dt={num.get('dt')} s`):** " + "; ".join(parts) + ".")
+        lines.append(f"\n| Integrator ($\\Delta t={num.get('dt')}$ s) | RMSE vs DOP853 | Max Rel. Energy Drift | Elapsed (ms) |")
+        lines.append("| --- | --- | --- | --- |")
+        for c in num["comparisons"]:
+            rmse_v = f"{c['rmse_vs_dop853']:.2e}" if isinstance(c.get("rmse_vs_dop853"), (int, float)) else "—"
+            ed_v = f"{c['max_rel_energy_drift']:.2e}" if isinstance(c.get("max_rel_energy_drift"), (int, float)) else "—"
+            ms_v = f"{c['elapsed_ms']:.2f}" if isinstance(c.get("elapsed_ms"), (int, float)) else "—"
+            lines.append(f"| `{c['integrator']}` | `{rmse_v}` | `{ed_v}` | `{ms_v}` |")
+        lines.append("")
 
-    lines.append("\n### Scientific Explanation & Interpretation")
+    # Section 3: Physical Intuition & Model Comparison
+    lines.append("\n## 3. Physical Intuition & Model Comparison")
     q_lower = user_message.lower()
     if "conserv" in q_lower or "energy" in q_lower or "dissip" in q_lower:
         lines.append(
             "In Lagrangian mechanics, total mechanical energy $E = T + V$ is conserved via Noether's theorem "
-            "whenever the Lagrangian has no explicit time dependence ($\\partial L/\\partial t = 0$) and generalized "
+            "whenever the Lagrangian has no explicit time dependence ($\\partial \\mathcal{L}/\\partial t = 0$) and generalized "
             "non-conservative forces vanish ($Q_{nc} = 0$). When viscous damping or external forcing is present, "
             "energy is transferred at rate $\\dot{E} = \\sum_i Q_i^{nc} \\dot{q}_i$, so validation checks the Work-Energy balance $\\Delta E = W_{nc}$ instead."
         )
     elif "lagrang" in q_lower or "lnn" in q_lower or "neural" in q_lower:
         lines.append(
-            "A Lagrangian Neural Network learns a scalar function $L_\\theta(q, \\dot{q})$ and derives accelerations "
+            "A Lagrangian Neural Network learns a scalar function $\\mathcal{L}_\\theta(q, \\dot{q})$ and derives accelerations "
             "through exact automatic differentiation of the Euler-Lagrange equation rather than predicting $\\ddot{q}$ directly. "
             "Training combines acceleration Data Loss, Euler-Lagrange PDE Residual Loss, and Hamiltonian Conservation Loss "
             "so the learned dynamics respect symplectic/energetic structure on unseen initial conditions."
         )
     elif "sindy" in q_lower or "pcamd" in q_lower or "discover" in q_lower or "equation" in q_lower:
         lines.append(
-            "SINDy identifies sparse symbolic terms from a candidate library via thresholded regression on smoothed state derivatives. "
-            "PCAMD augments this by sweeping sparsity thresholds over mechanics-aware libraries (e.g. $\\sin\\theta$, odd restoring terms), "
-            "filtering candidates via physical stability/sign constraints and ranking by accuracy, consistency, and parsimony."
+            "Standard SINDy applies thresholded sparse regression on a raw candidate library. "
+            "PCAMD 2.0 normalizes columns by $L_2$ norm before thresholding in scaled coefficient space, checks inferred physical priors "
+            "(boundedness, restoring polarity, dissipative decay without ground-truth leakage), and ranks candidates on a validation holdout."
         )
     elif "vision" in q_lower or "video" in q_lower or "camera" in q_lower:
         lines.append(
-            "OpenCV motion analysis extracts pixel centroids $(u,v)$ and scales them via `pixels_per_meter` under planar-motion assumptions. "
-            "Quantitative parameter recovery (such as $g$ or $l$) relies strictly on accurate scale calibration, negligible radial lens distortion, "
-            "and sufficient frame rate to suppress differentiation noise."
+            "OpenCV motion analysis extracts pixel centroids $(u, v)$ per frame, denoises with Savitzky-Golay / Kalman smoothing, "
+            "and maps pixel displacements to physical meters strictly when a 2-point `pixels_per_meter` calibration exists."
         )
     else:
         lines.append(
-            "The verified engine summary above reflects direct symbolic SymPy derivations and numerical SciPy/NumPy/PyTorch execution. "
-            "Configure `GEMINI_API_KEY` in `backend/.env` to enable open-ended Gemini natural-language dialogue grounded in these exact engine results."
+            "All metrics and formulas reported above are directly calculated outputs from SymPy, SciPy/NumPy, PySINDy, PCAMD 2.0, PyTorch LNN, or OpenCV engines."
         )
+
+    # Section 4: Assumptions & Limitations
+    lines.append("\n## 4. Assumptions & Applicability Limits")
+    if sys_info and sys_info.get("assumptions"):
+        for a in sys_info["assumptions"]:
+            lines.append(f"- {a}")
+    else:
+        lines.append("- Planar / lumped-parameter rigid-body regime with constant parameters unless time-varying forcing is explicitly modeled.")
+    if vis:
+        lines.append("- Video-derived kinematics require planar perpendicular camera alignment and verified 2-point calibration for valid SI metric acceleration recovery.")
 
     return "\n".join(lines)
 
@@ -367,7 +419,7 @@ def ask_scientific_assistant(
                     config=types.GenerateContentConfig(
                         system_instruction=SYSTEM_INSTRUCTION,
                         temperature=0.2,
-                        max_output_tokens=1600,
+                        max_output_tokens=2400,
                     ),
                 )
                 text = getattr(response, "text", None) or ""

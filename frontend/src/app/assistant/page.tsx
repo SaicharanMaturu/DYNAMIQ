@@ -1,10 +1,45 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Bot, Send, Sparkles } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  Bot,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Database,
+  Download,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { apiRequest, SystemSpec } from "@/lib/api";
 import { MarkdownProse } from "@/components/MarkdownProse";
 import { ASSISTANT_HANDOFF_KEY } from "@/components/ExplainWithAssistantButton";
+
+const PROMPT_PRESETS = [
+  {
+    label: "Derive & Intuit Euler-Lagrange",
+    prompt: "Walk me step-by-step through the Euler-Lagrange equation derivation, generalized coordinates, and equilibrium dynamics for this system.",
+  },
+  {
+    label: "Conservation & Dissipation",
+    prompt: "Explain energy conservation or dissipation in this system, when Noether's theorem holds, and what Work-Energy validation checks.",
+  },
+  {
+    label: "Interpret PCAMD 2.0 Equations",
+    prompt: "Interpret PCAMD 2.0 discovered equations, L2 column normalization, inferred physical priors, and comparison against standard SINDy.",
+  },
+  {
+    label: "Euler-Lagrange in LNN",
+    prompt: "Explain how a Lagrangian Neural Network uses Hessian automatic differentiation and why low training loss alone does not prove physical validity.",
+  },
+  {
+    label: "Audit Video Tracking Limits",
+    prompt: "Summarize the computer vision tracking accuracy, metric calibration state, measurement uncertainty, and camera parallax limitations.",
+  },
+];
 
 export default function ScientificAssistantPage() {
   const [systems, setSystems] = useState<SystemSpec[]>([]);
@@ -16,14 +51,19 @@ export default function ScientificAssistantPage() {
   const [sessionId] = useState<string>("dynamiq-research-session");
   const [messages, setMessages] = useState<any[]>([]);
   const [input, setInput] = useState<string>(
-    "Explain the verified equations, energy conservation regime, and physical assumptions for this system."
+    "Explain the verified governing equations, conservation regime, and physical assumptions for this system."
   );
   const [geminiConfigured, setGeminiConfigured] = useState<boolean>(false);
+  const [geminiModel, setGeminiModel] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const [openFactsIdx, setOpenFactsIdx] = useState<Record<number, boolean>>({});
+  const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const qExp = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("experiment") : null;
+    const qExp =
+      typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("experiment") : null;
     if (typeof window !== "undefined") {
       try {
         const raw = window.localStorage.getItem(ASSISTANT_HANDOFF_KEY);
@@ -47,6 +87,7 @@ export default function ScientificAssistantPage() {
     ])
       .then(([h, s, e, hist]) => {
         setGeminiConfigured(Boolean(h.gemini_configured));
+        setGeminiModel(h.gemini_model || null);
         setSystems(s.systems || []);
         setExperiments(e.experiments || []);
         if (qExp) setExperimentId(qExp);
@@ -55,9 +96,13 @@ export default function ScientificAssistantPage() {
       .catch((err) => setError(err.message));
   }, [sessionId]);
 
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages.length, loading]);
+
   const sendMessage = async (msgText?: string) => {
     const query = (msgText ?? input).trim();
-    if (!query) return;
+    if (!query || loading) return;
     setLoading(true);
     setError(null);
     try {
@@ -74,7 +119,13 @@ export default function ScientificAssistantPage() {
       setMessages((prev) => [
         ...prev,
         { role: "user", mode: "user", content: query },
-        { role: "assistant", mode: res.mode, content: res.answer, verified_facts: res.verified_facts },
+        {
+          role: "assistant",
+          mode: res.mode,
+          model: res.model,
+          content: res.answer,
+          verified_facts: res.verified_facts,
+        },
       ]);
       if (!msgText) setInput("");
     } catch (e: any) {
@@ -84,111 +135,249 @@ export default function ScientificAssistantPage() {
     }
   };
 
+  const copyAnswer = async (text: string, idx: number) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedIdx(idx);
+      window.setTimeout(() => setCopiedIdx(null), 1600);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const downloadAnswerMd = (text: string, idx: number) => {
+    const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `dynamiq_${systemId || "scientific"}_answer_${idx + 1}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2">
+          <div className="sci-eyebrow mb-1">Grounded Scientific Synthesis</div>
+          <h1
+            style={{ color: "var(--text-primary)" }}
+            className="font-heading text-2xl font-semibold flex items-center gap-2.5"
+          >
             <Bot className="h-5 w-5 text-violet-400" />
             AI Scientific Assistant
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Answers strictly grounded in verified SymPy derivations, SciPy simulations, PCAMD 2.0/SINDy equations, and OpenCV vision metrics. Clearly separates calculated outputs from AI interpretations.
+          <p style={{ color: "var(--text-muted)" }} className="text-xs mt-1 max-w-3xl">
+            Every response separates verified SymPy, SciPy, PCAMD 2.0, LNN &amp; OpenCV outputs from physical interpretation — zero invented numbers.
           </p>
         </div>
-        <span
-          className={`rounded border px-2.5 py-1 text-[11px] font-mono ${
-            geminiConfigured
-              ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-              : "border-amber-500/40 bg-amber-500/15 text-amber-200"
-          }`}
-        >
-          {geminiConfigured ? "Gemini API Active (Server-Side)" : "Verified Engine Fallback (No GEMINI_API_KEY)"}
-        </span>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-mono ${
+              geminiConfigured ? "sci-pill-pass" : "sci-pill-warn"
+            }`}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            {geminiConfigured
+              ? `Gemini Active (${geminiModel || "Server-Side"})`
+              : "Verified Engine Synthesis (No GEMINI_API_KEY)"}
+          </span>
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setMessages([])}
+              className="sci-btn-secondary py-1.5 px-3 text-xs"
+              title="Clear visible chat view"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Clear View
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Grounded Context Selectors */}
-      <div className="sci-panel p-4 flex flex-wrap items-end gap-3">
-        <div className="min-w-[200px] flex-1">
-          <label className="block text-[11px] text-slate-400 mb-1">Mechanical System Context</label>
+      {/* Grounded Context Bar */}
+      <div className="sci-panel p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <div className="md:col-span-5">
+          <label className="sci-metric-label">Mechanical System Context</label>
           <select value={systemId} onChange={(e) => setSystemId(e.target.value)} className="sci-input w-full text-xs">
             <option value="">None Selected</option>
             {systems.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
             ))}
           </select>
         </div>
-        <div className="min-w-[230px] flex-1">
-          <label className="block text-[11px] text-slate-400 mb-1">Attach Saved Experiment Record</label>
-          <select value={experimentId} onChange={(e) => setExperimentId(e.target.value)} className="sci-input w-full text-xs">
+        <div className="md:col-span-5">
+          <label className="sci-metric-label">Attach Saved Experiment Record</label>
+          <select
+            value={experimentId}
+            onChange={(e) => setExperimentId(e.target.value)}
+            className="sci-input w-full text-xs"
+          >
             <option value="">No Stored Experiment Attached</option>
             {experiments.map((ex) => (
-              <option key={ex.id} value={ex.id}>{ex.title} ({ex.system_id})</option>
+              <option key={ex.id} value={ex.id}>
+                {ex.title} ({ex.system_id})
+              </option>
             ))}
           </select>
         </div>
-        {handoffCtx && (
-          <div className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1.5 text-[11px] text-cyan-200 flex items-center gap-1.5">
-            <Sparkles className="h-3.5 w-3.5" />
-            Live Lab Payload Attached ({Object.keys(handoffCtx).join(", ")})
-          </div>
-        )}
+        <div className="md:col-span-2 flex justify-end">
+          {handoffCtx ? (
+            <div className="sci-pill-info rounded-full px-3 py-1.5 text-[11px] font-mono flex items-center gap-1.5 w-full justify-center truncate">
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{Object.keys(handoffCtx).length} Engine Contexts</span>
+            </div>
+          ) : (
+            <div
+              style={{ color: "var(--text-muted)", borderColor: "var(--border-subtle)" }}
+              className="rounded-full border px-3 py-1.5 text-[11px] font-mono w-full text-center"
+            >
+              Auto SymPy Context
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Quick Prompts */}
+      {/* Quick Insight Studio Chips */}
       <div className="flex flex-wrap gap-2">
-        {[
-          "Explain energy conservation or dissipation in this system",
-          "Interpret PCAMD 2.0 discovered equations and physical constraints",
-          "Explain why LNN uses Euler-Lagrange automatic differentiation",
-          "Summarize the computer vision tracking accuracy and camera limitations",
-        ].map((qp) => (
+        {PROMPT_PRESETS.map((qp) => (
           <button
-            key={qp}
-            onClick={() => sendMessage(qp)}
+            key={qp.label}
+            type="button"
+            onClick={() => sendMessage(qp.prompt)}
             disabled={loading}
-            className="sci-btn-secondary py-1 px-2.5 text-[11px]"
+            className="sci-btn-secondary py-1.5 px-3 text-[11.5px]"
           >
-            {qp}
+            <Sparkles className="h-3 w-3 text-cyan-400" />
+            {qp.label}
           </button>
         ))}
       </div>
 
-      {error && (
-        <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{error}</div>
-      )}
+      {error && <div className="sci-pill-fail rounded-xl px-3.5 py-2.5 text-xs">{error}</div>}
 
-      {/* Conversation History */}
-      <div className="sci-panel p-4 space-y-4 min-h-[300px] max-h-[520px] overflow-y-auto">
+      {/* Conversation Feed */}
+      <div className="sci-panel p-4 sm:p-5 space-y-4 min-h-[340px] max-h-[640px] overflow-y-auto">
         {messages.length === 0 ? (
-          <p className="text-xs text-slate-500 text-center py-10">
-            Ask a question below to receive verified mathematical & physical explanations directly from DYNAMIQ engines.
-          </p>
-        ) : (
-          messages.map((m, idx) => (
+          <div className="py-14 text-center space-y-2 max-w-md mx-auto">
             <div
-              key={idx}
-              className={`rounded-lg p-3.5 ${
-                m.role === "user"
-                  ? "bg-cyan-950/30 border border-cyan-500/30 ml-8"
-                  : "bg-slate-950/90 border border-slate-800 mr-4"
-              }`}
+              style={{ borderColor: "var(--border-subtle)", backgroundColor: "var(--bg-surface-2)" }}
+              className="h-11 w-11 rounded-2xl border mx-auto flex items-center justify-center"
             >
-              <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
-                <span>{m.role === "user" ? "Researcher" : `DYNAMIQ Assistant (${m.mode})`}</span>
-              </div>
-              {m.role === "user" ? (
-                <p className="text-sm text-slate-100">{m.content}</p>
-              ) : (
-                <MarkdownProse text={m.content} />
-              )}
+              <Sparkles className="h-5 w-5 text-cyan-400" />
             </div>
-          ))
+            <div style={{ color: "var(--text-primary)" }} className="font-heading text-sm font-semibold">
+              Ask Any Question Grounded in Real Physics Engines
+            </div>
+            <p style={{ color: "var(--text-muted)" }} className="text-xs leading-relaxed">
+              Select a mechanical system, attach a run, or hand off Video-to-Physics tracking results to generate structured mathematical equations, tables, and physical intuition.
+            </p>
+          </div>
+        ) : (
+          messages.map((m, idx) => {
+            const isUser = m.role === "user";
+            const factsOpen = Boolean(openFactsIdx[idx]);
+            return (
+              <div
+                key={idx}
+                className={
+                  isUser
+                    ? "sci-subsurface p-4 ml-auto max-w-3xl"
+                    : "sci-answer-surface p-4 sm:p-5 space-y-3 mr-0 lg:mr-6"
+                }
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b" style={{ borderColor: "var(--border-subtle)" }}>
+                  <div className="flex items-center gap-2">
+                    <span
+                      style={{ color: "var(--text-primary)" }}
+                      className="font-mono text-[10.5px] font-semibold uppercase tracking-wider"
+                    >
+                      {isUser ? "Researcher Query" : `DYNAMIQ Verified Synthesis`}
+                    </span>
+                    {!isUser && (
+                      <span className="sci-pill-info rounded-full px-2 py-0.5 text-[10px] font-mono">
+                        {m.model ? `${m.mode} · ${m.model}` : m.mode}
+                      </span>
+                    )}
+                  </div>
+
+                  {!isUser && (
+                    <div className="flex items-center gap-1.5">
+                      {m.verified_facts && (
+                        <button
+                          type="button"
+                          onClick={() => setOpenFactsIdx((p) => ({ ...p, [idx]: !p[idx] }))}
+                          className="sci-btn-secondary py-1 px-2.5 text-[10.5px] font-mono"
+                        >
+                          <Database className="h-3 w-3 text-emerald-400" />
+                          Verified Engine JSON
+                          {factsOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => copyAnswer(m.content, idx)}
+                        className="sci-btn-secondary py-1 px-2.5 text-[10.5px]"
+                      >
+                        {copiedIdx === idx ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                        {copiedIdx === idx ? "Copied" : "Copy"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => downloadAnswerMd(m.content, idx)}
+                        className="sci-btn-secondary py-1 px-2.5 text-[10.5px]"
+                      >
+                        <Download className="h-3 w-3" />
+                        .md
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {!isUser && factsOpen && m.verified_facts && (
+                  <pre
+                    style={{ borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
+                    className="sci-subsurface max-h-60 overflow-auto p-3 font-mono text-[11px] leading-relaxed"
+                  >
+                    {JSON.stringify(m.verified_facts, null, 2)}
+                  </pre>
+                )}
+
+                {isUser ? (
+                  <p style={{ color: "var(--text-primary)" }} className="text-sm leading-relaxed">
+                    {m.content}
+                  </p>
+                ) : (
+                  <MarkdownProse text={m.content} />
+                )}
+              </div>
+            );
+          })
         )}
+
+        {loading && (
+          <div className="sci-answer-surface p-4 flex items-center gap-3">
+            <span className="h-2.5 w-2.5 rounded-full bg-cyan-400 animate-ping" />
+            <div className="space-y-1">
+              <div style={{ color: "var(--text-primary)" }} className="text-xs font-semibold">
+                Synthesizing Grounded Scientific Answer...
+              </div>
+              <div style={{ color: "var(--text-muted)" }} className="font-mono text-[10.5px]">
+                Injecting verified SymPy / SciPy / PCAMD 2.0 context → formatting KaTeX &amp; diagnostic comparison
+              </div>
+            </div>
+          </div>
+        )}
+        <div ref={bottomRef} />
       </div>
 
-      {/* Prompt Bar */}
-      <div className="flex gap-2">
+      {/* Prompt Input Bar */}
+      <div className="sci-panel p-2.5 flex flex-col sm:flex-row gap-2">
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -198,12 +387,12 @@ export default function ScientificAssistantPage() {
               sendMessage();
             }
           }}
-          placeholder="Ask about derivations, numerical solvers, PCAMD 2.0 discovery, LNNs, or vision analysis..."
+          placeholder="Ask about Euler-Lagrange derivations, RK4 drift, PCAMD 2.0 equations, LNN residuals, or video calibration..."
           className="sci-input flex-1 text-xs"
         />
-        <button onClick={() => sendMessage()} disabled={loading} className="sci-btn-primary">
+        <button type="button" onClick={() => sendMessage()} disabled={loading} className="sci-btn-primary">
           <Send className="h-3.5 w-3.5" />
-          {loading ? "Thinking..." : "Send"}
+          {loading ? "Synthesizing..." : "Generate Answer"}
         </button>
       </div>
     </div>

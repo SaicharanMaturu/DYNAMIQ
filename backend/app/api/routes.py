@@ -1836,33 +1836,60 @@ def api_vision_to_physics(
         except Exception as exc:
             validation_res = {"error": str(exc)}
 
-    # Build scientific markdown analysis report
+    # Build publication-grade scientific markdown analysis report
+    cal_summary = (
+        f"Calibrated ({vmeta.get('pixels_per_meter', 0):.2f} px/m, {vmeta.get('calibration_source')})"
+        if metric_ok
+        else "Uncalibrated (pixel coordinates / dimensionless angular tracks only)"
+    )
     report_lines = [
-        f"# DYNAMIQ Video-to-Physics Analysis Report (`{video_id}`)",
-        f"- **Source File:** `{vmeta.get('filename')}` ({vmeta.get('width_px')}x{vmeta.get('height_px')}, {vmeta.get('fps_used', 0):.2f} fps, {vmeta.get('tracked_frames')}/{vmeta.get('total_frames_read')} frames tracked)",
-        f"- **Motion Classification:** `{mc.get('predicted_category')}` (confidence `{mc.get('confidence', 0):.2f}`, ambiguity confirmation needed: `{mc.get('requires_confirmation')}`)",
-        f"- **Resolved Physics Model:** `{resolved_sys_id}` | **Saved Dataset ID:** `{ds.id}`",
-        f"- **Spatial Calibration:** `{'Calibrated (' + str(round(vmeta.get('pixels_per_meter') or 0, 2)) + ' px/m, ' + str(vmeta.get('calibration_source')) + ')' if metric_ok else 'UNCALIBRATED (pixel units / dimensionless angles only)'}`",
-        "\n## Estimated Physical Parameters & Uncertainties",
-        f"- **Extracted Estimates:** `{pinf.get('estimated')}`",
-        f"- **Measurement Uncertainties:** `{pinf.get('uncertainty')}`",
-        "\n## Discovered Governing Equations (PCAMD 2.0)",
+        f"# DYNAMIQ Video-to-Physics Scientific Report (`{video_id}`)",
+        "",
+        "| Telemetry Field | Verified Measurement |",
+        "| --- | --- |",
+        f"| Source Video | `{vmeta.get('filename')}` (`{vmeta.get('width_px')}x{vmeta.get('height_px')}` @ `{vmeta.get('fps_used', 0):.2f}` fps) |",
+        f"| Tracked Coverage | `{vmeta.get('tracked_frames')}/{vmeta.get('total_frames_read')}` frames |",
+        f"| Motion Category | `{mc.get('predicted_category')}` (confidence `{mc.get('confidence', 0):.0%}`) |",
+        f"| Resolved Model / Dataset | `{resolved_sys_id}` (Dataset ID `{ds.id}`) |",
+        f"| Spatial Calibration | {cal_summary} |",
+        "",
+        "## 1. Extracted Physical Parameters & Uncertainties",
     ]
+    est_dict = pinf.get("estimated") or {}
+    if est_dict:
+        report_lines.extend(["| Extracted Quantity | Estimate |", "| --- | --- |"])
+        for ek, ev in est_dict.items():
+            fmt_ev = f"{ev:.4f}" if isinstance(ev, (int, float)) else str(ev)
+            report_lines.append(f"| `{ek}` | `{fmt_ev}` |")
+        report_lines.append("")
+    if pinf.get("uncertainty"):
+        report_lines.append(f"- **Smoothing Residual Uncertainty:** `{pinf.get('uncertainty')}`")
+    report_lines.append("\n## 2. Discovered Governing Equations (PCAMD 2.0)")
     for eq in pcamd_v2_res.get("equations", []):
-        report_lines.append(f"- `{eq.get('equation')}`")
+        if eq.get("latex"):
+            report_lines.append(f"$$\n{eq['latex']}\n$$")
+        else:
+            report_lines.append(f"- `{eq.get('equation')}`")
+    sel_sum = pcamd_v2_res.get("selected_summary") or {}
     report_lines.append(
-        f"- **PCAMD 2.0 Rollout RMSE:** `{pcamd_v2_res['selected_summary'].get('train_rollout_rmse')}` | "
-        f"**Physical Consistency:** `{pcamd_v2_res['selected_summary'].get('physical_consistency_score')}`"
+        f"- **PCAMD 2.0 Rollout RMSE:** `{sel_sum.get('train_rollout_rmse')}` | "
+        f"**Physical Consistency Score:** `{sel_sum.get('physical_consistency_score')}` | "
+        f"**Active Terms:** `{sel_sum.get('active_terms')}`"
     )
     if sindy_res and "discovered_equations" in sindy_res:
-        report_lines.append("\n## Baseline PySINDy Equations")
+        report_lines.append("\n## 3. Baseline PySINDy Comparison")
         for eq in sindy_res["discovered_equations"]:
-            report_lines.append(f"- `{eq.get('equation')}`")
+            if eq.get("latex"):
+                report_lines.append(f"$$\n{eq['latex']}\n$$")
+            else:
+                report_lines.append(f"- `{eq.get('equation')}`")
     if validation_res and "checks" in validation_res:
-        report_lines.append(f"\n## Physics Validation (`{validation_res.get('overall_status', '').upper()}`)")
+        report_lines.append(f"\n## 4. Independent Physics Validation (`{validation_res.get('overall_status', '').upper()}`)")
+        report_lines.extend(["| Validation Check | Verdict | Physical Summary |", "| --- | --- | --- |"])
         for ck in validation_res["checks"]:
-            report_lines.append(f"- **{ck['name']}** (`{ck['status']}`): {ck['summary']}")
-    report_lines.append("\n## Camera & Measurement Limitations")
+            report_lines.append(f"| `{ck['name']}` | **{ck['status']}** | {ck['summary']} |")
+        report_lines.append("")
+    report_lines.append("\n## 5. Documented Camera & Measurement Limitations")
     for lim in CAMERA_LIMITATIONS:
         report_lines.append(f"- **{lim['factor']}:** {lim['impact']}")
 
