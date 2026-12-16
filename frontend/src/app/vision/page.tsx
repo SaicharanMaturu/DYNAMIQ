@@ -178,6 +178,7 @@ export default function VideoToPhysicsLabPage() {
   };
 
   const loadSample = async (scenario: string) => {
+    setUploadedFileName("");
     setLoading(true);
     setPlaying(false);
     setError(null);
@@ -188,6 +189,8 @@ export default function VideoToPhysicsLabPage() {
     setRoi(null);
     setHomographyPts([]);
     setRefBox(null);
+    setCalibP1(null);
+    setCalibP2(null);
     try {
       const defTracker =
         scenario === "double_pendulum"
@@ -235,18 +238,29 @@ export default function VideoToPhysicsLabPage() {
     setRoi(null);
     setHomographyPts([]);
     setRefBox(null);
+    setCalibP1(null);
+    setCalibP2(null);
+
+    // Reset stale demo settings so real uploaded video starts with zero-color universal auto tracking & uncalibrated safety
+    const upTracker = "auto_motion";
+    const upMotion = "auto";
+    const upOrigin = "bottom_left";
+    const upCalibrated = false;
+    setTrackerMethod(upTracker);
+    setMotionModel(upMotion);
+    setOriginMode(upOrigin);
+    setIsCalibrated(upCalibrated);
 
     try {
       const fd = new FormData();
       fd.append("file", file);
-      fd.append("tracker_method", trackerMethod);
-      fd.append("motion_model", motionModel);
-      fd.append("origin_mode", originMode);
+      fd.append("tracker_method", upTracker);
+      fd.append("motion_model", upMotion);
+      fd.append("origin_mode", upOrigin);
       fd.append("use_kalman", String(useKalman));
       fd.append("compensate_camera_motion", String(compensateCam));
       fd.append("smoothing_method", smoothingMethod);
-      fd.append("is_calibrated", String(isCalibrated));
-      if (pixelsPerMeter && Number(pixelsPerMeter) > 0) fd.append("pixels_per_meter", pixelsPerMeter);
+      fd.append("is_calibrated", String(upCalibrated));
       fd.append("camera_tilt_deg", cameraTiltDeg || "0");
       fd.append("lens_k1", lensK1 || "0");
       if (hsvPreset === "cyan") {
@@ -261,21 +275,21 @@ export default function VideoToPhysicsLabPage() {
         setFramePosIdx(0);
       } catch (uploadErr: any) {
         // Fallback: browser frame extraction for oversized/serverless deployments
-        const { frames_b64, fps } = await extractBrowserFrames(file, 90);
+        const { frames_b64, fps } = await extractBrowserFrames(file, 85);
         const res = await apiRequest("/api/vision/analyze-frames", {
           method: "POST",
           body: JSON.stringify({
             filename: file.name,
             fps,
             frames_b64,
-            tracker_method: trackerMethod,
-            pixels_per_meter: Number(pixelsPerMeter) || 100,
-            origin_mode: originMode,
-            motion_model: motionModel,
+            tracker_method: upTracker,
+            pixels_per_meter: null,
+            origin_mode: upOrigin,
+            motion_model: upMotion,
             use_kalman: useKalman,
             compensate_camera_motion: compensateCam,
             smoothing_method: smoothingMethod,
-            is_calibrated: isCalibrated,
+            is_calibrated: upCalibrated,
             camera_tilt_deg: Number(cameraTiltDeg) || 0,
             lens_k1: Number(lensK1) || 0,
           }),
@@ -288,6 +302,7 @@ export default function VideoToPhysicsLabPage() {
     } catch (err: any) {
       setError(err.message);
     } finally {
+      e.target.value = "";
       setLoading(false);
     }
   };
@@ -711,24 +726,63 @@ export default function VideoToPhysicsLabPage() {
         <>
           {/* Sample Library & Upload Ribbon */}
           <div className="sci-panel p-4 space-y-3">
+            {/* Row A: User Video Upload + Motion Model Selector for CURRENT video */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <input ref={fileInputRef} type="file" accept=".mp4,.avi,.mov,.mkv,.webm,video/*" onChange={handleUploadFile} className="hidden" />
                 <button onClick={() => fileInputRef.current?.click()} disabled={loading} className="sci-btn-primary text-xs">
                   <Upload className="h-3.5 w-3.5" />
-                  {loading ? "Analyzing Video..." : uploadedFileName ? `Uploaded: ${uploadedFileName}` : "Upload Physics Video (MP4 / AVI / MOV)"}
+                  {loading ? "Analyzing Video..." : uploadedFileName ? `Replace Video (${uploadedFileName})` : "Upload Your Video (MP4 / AVI / MOV)"}
                 </button>
-                <span className="text-[11px] text-slate-500">or benchmark on synthetic test videos:</span>
+                {analysis?.video_metadata?.filename && (
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 text-[10px] font-mono ${
+                      analysis.is_sample_calibration_video
+                        ? "border-violet-500/40 bg-violet-950/40 text-violet-200"
+                        : "border-emerald-500/40 bg-emerald-950/40 text-emerald-200"
+                    }`}
+                  >
+                    {analysis.is_sample_calibration_video
+                      ? `SYNTHETIC DEMO VIDEO: ${analysis.video_metadata.filename}`
+                      : `ACTIVE USER UPLOAD: ${analysis.video_metadata.filename}`}
+                  </span>
+                )}
               </div>
+
+              {analysis && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-[11px] text-slate-400">Set Active Video Physics:</span>
+                  <select
+                    value={motionModel}
+                    onChange={(e) => setMotionModel(e.target.value)}
+                    className="sci-input py-1 px-2 text-xs"
+                  >
+                    {MOTION_CATEGORIES.map(([k, l]) => (
+                      <option key={k} value={k}>{l}</option>
+                    ))}
+                  </select>
+                  <button onClick={() => void triggerReanalyze()} disabled={reanalyzing} className="sci-btn-secondary py-1 px-2.5 text-xs">
+                    <RefreshCw className={`h-3 w-3 ${reanalyzing ? "animate-spin" : ""}`} />
+                    {reanalyzing ? "Updating..." : "Re-Analyze Active Video"}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Row B: Built-In Synthetic Sample Fixture Loader (explicitly separated so users never confuse them with motion categories) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2.5">
+              <span className="text-[11px] text-slate-400">
+                Or replace active video with a <strong className="text-slate-200">Built-In Synthetic Demo Video</strong>:
+              </span>
               <div className="flex flex-wrap gap-1.5">
                 {[
-                  ["pendulum", "Pendulum"],
-                  ["projectile", "Projectile"],
-                  ["spring_mass", "Spring-Mass"],
-                  ["double_pendulum", "Double Pendulum"],
-                  ["rotational", "Rotational Rotor"],
-                  ["bouncing_ball", "Bouncing Ball (Silver)"],
-                  ["collision", "2-Disc Collision"],
+                  ["pendulum", "Demo: Pendulum"],
+                  ["projectile", "Demo: Projectile"],
+                  ["spring_mass", "Demo: Spring-Mass"],
+                  ["double_pendulum", "Demo: Double Pendulum"],
+                  ["rotational", "Demo: Rotational"],
+                  ["bouncing_ball", "Demo: Bouncing Ball"],
+                  ["collision", "Demo: 2-Disc Collision"],
                 ].map(([sc, label]) => (
                   <button key={sc} onClick={() => loadSample(sc)} disabled={loading} className="sci-btn-secondary text-[11px] py-1 px-2.5">
                     {label}
