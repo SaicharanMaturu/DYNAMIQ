@@ -160,47 +160,47 @@ export default function HomeDashboardPage() {
   const activeFormula = ENGINE_FORMULAS[formulaIdx];
 
   return (
-    <div className="space-y-12 pb-10">
+    <div className="space-y-14 pb-14">
       {/* Iconic Architectural Split Hero */}
-      <section className="sci-panel hud-frame p-6 sm:p-9 lg:p-11 relative overflow-hidden">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      <section className="sci-panel hud-frame p-7 sm:p-10 lg:p-14 relative overflow-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           {/* Editorial Value Proposition */}
-          <div className="lg:col-span-7 space-y-6">
+          <div className="lg:col-span-7 space-y-7">
             <div
               style={{
-                borderColor: "var(--border-subtle)",
+                borderColor: "var(--border-strong)",
                 backgroundColor: "var(--bg-surface-2)",
                 color: "var(--text-secondary)",
               }}
-              className="inline-flex items-center gap-2.5 rounded-full border px-3.5 py-1 text-[10px] font-mono uppercase tracking-[0.16em]"
+              className="inline-flex items-center gap-2.5 rounded-full border px-4 py-1.5 text-xs font-mono uppercase tracking-[0.16em]"
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              DYNAMIQ • Computational Physics &amp; Law Discovery
+              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] animate-pulse" />
+              DYNAMIQ 2.0 • Computational Physics &amp; Law Discovery
             </div>
 
-            <h1 className="hero-headline-gradient font-display text-3xl sm:text-4xl lg:text-[3rem] font-semibold tracking-tight leading-[1.16] pb-1.5">
+            <h1 className="hero-headline-gradient font-display text-4xl sm:text-5xl lg:text-[3.55rem] font-bold tracking-tight leading-[1.08] pb-2">
               From Mathematical Formulation to Intelligent Physical Discovery.
             </h1>
 
             <p
               style={{ color: "var(--text-muted)" }}
-              className="text-sm sm:text-[15px] leading-relaxed max-w-2xl"
+              className="text-base sm:text-lg leading-relaxed max-w-2xl"
             >
               Derive exact Euler-Lagrange equations with SymPy, watch chaos bifurcate in real-time RK4 simulations, recover governing ODEs with PCAMD 2.0 &amp; PyTorch LNNs, and extract calibrated kinematics directly from real experiment videos.
             </p>
 
-            <div className="pt-1 flex flex-wrap items-center gap-3">
-              <Link href="/experiments" className="sci-btn-primary px-6 py-2.5">
+            <div className="pt-2 flex flex-wrap items-center gap-3.5">
+              <Link href="/experiments" className="sci-btn-primary px-7 py-3 text-sm">
                 <Activity className="h-4 w-4" />
                 Start Guided Workflow
                 <ArrowRight className="h-4 w-4" />
               </Link>
-              <Link href="/vision" className="sci-btn-secondary px-5 py-2.5">
-                <Video className="h-4 w-4" />
+              <Link href="/vision" className="sci-btn-secondary px-6 py-3 text-sm">
+                <Video className="h-4 w-4 text-cyan-400" />
                 Video-to-Physics Lab
               </Link>
-              <Link href="/derivation?system=simple_pendulum" className="sci-btn-secondary px-5 py-2.5">
-                <Sigma className="h-4 w-4" />
+              <Link href="/derivation?system=simple_pendulum" className="sci-btn-secondary px-6 py-3 text-sm">
+                <Sigma className="h-4 w-4 text-violet-400" />
                 SymPy Derivation
               </Link>
             </div>
@@ -212,17 +212,15 @@ export default function HomeDashboardPage() {
           </div>
         </div>
 
-        {/* High-Contrast Live Telemetry Bar */}
+        {/* High-Contrast Live Telemetry Strip */}
         <div
           style={{ borderColor: "var(--border-subtle)" }}
-          className="mt-9 pt-6 border-t grid grid-cols-2 sm:grid-cols-4 gap-6 text-xs"
+          className="mt-10 pt-7 border-t grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
         >
-          <div>
-            <div style={{ color: "var(--text-muted)" }} className="mb-1 text-[10px] font-mono uppercase tracking-wider">
-              Scientific Backend
-            </div>
+          <div className="sci-metric">
+            <div className="sci-metric-label">Scientific Backend</div>
             <div
-              className={`font-mono font-semibold ${
+              className={`sci-metric-value text-base ${
                 health?.status === "ok" ? "text-emerald-400" : err ? "text-rose-400" : ""
               }`}
             >
@@ -233,27 +231,21 @@ export default function HomeDashboardPage() {
                   : "Connecting..."}
             </div>
           </div>
-          <div>
-            <div style={{ color: "var(--text-muted)" }} className="mb-1 text-[10px] font-mono uppercase tracking-wider">
-              Mechanics Catalog
-            </div>
-            <div style={{ color: "var(--text-primary)" }} className="font-mono font-semibold">
+          <div className="sci-metric">
+            <div className="sci-metric-label">Mechanics Catalog</div>
+            <div className="sci-metric-value text-base">
               {counts ? `${counts.systems} Systems • 11 Domains` : "7 Systems • 11 Domains"}
             </div>
           </div>
-          <div>
-            <div style={{ color: "var(--text-muted)" }} className="mb-1 text-[10px] font-mono uppercase tracking-wider">
-              Workspace Archive
-            </div>
-            <div style={{ color: "var(--text-primary)" }} className="font-mono font-semibold">
+          <div className="sci-metric">
+            <div className="sci-metric-label">Workspace Archive</div>
+            <div className="sci-metric-value text-base">
               {counts ? `${counts.experiments} Experiments • ${counts.datasets} Datasets` : "—"}
             </div>
           </div>
-          <div>
-            <div style={{ color: "var(--text-muted)" }} className="mb-1 text-[10px] font-mono uppercase tracking-wider">
-              AI Assistant
-            </div>
-            <div style={{ color: "var(--text-primary)" }} className="font-mono font-semibold">
+          <div className="sci-metric">
+            <div className="sci-metric-label">AI Assistant</div>
+            <div className="sci-metric-value text-base">
               {health ? (health.gemini_configured ? `Gemini (${health.gemini_model})` : "Verified Fallback") : "—"}
             </div>
           </div>
@@ -281,35 +273,33 @@ export default function HomeDashboardPage() {
 
       {/* Live Mathematical Foundations Switcher */}
       <section className="sci-panel p-5 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div
-              style={{ color: "var(--text-muted)" }}
-              className="text-[10px] font-mono uppercase tracking-[0.16em]"
-            >
+            <div className="sci-eyebrow">
               Mathematical Foundations
             </div>
             <h2
               style={{ color: "var(--text-primary)" }}
-              className="font-display text-base font-semibold mt-0.5"
+              className="font-display text-lg sm:text-xl font-bold mt-1"
             >
               Core Equations Powering the Platform
             </h2>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
             {ENGINE_FORMULAS.map((ef, i) => (
               <button
                 key={ef.id}
                 type="button"
                 onClick={() => setFormulaIdx(i)}
-                className="rounded-full px-3.5 py-1 text-xs font-medium border transition-all"
+                className="rounded-full px-4 py-1.5 text-xs font-semibold border transition-all"
                 style={
                   formulaIdx === i
                     ? {
                         backgroundColor: "var(--btn-primary-bg)",
                         color: "var(--btn-primary-fg)",
                         borderColor: "var(--btn-primary-bg)",
+                        boxShadow: "0 6px 20px -6px rgba(34,211,238,0.45)",
                       }
                     : {
                         backgroundColor: "var(--bg-surface-2)",
@@ -329,22 +319,19 @@ export default function HomeDashboardPage() {
             borderColor: "var(--border-subtle)",
             backgroundColor: "var(--bg-canvas)",
           }}
-          className="rounded-xl border px-4 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 min-w-0"
+          className="rounded-2xl border px-6 py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-6 min-w-0"
         >
           <div className="flex-1 min-w-0">
-            <div
-              style={{ color: "var(--text-muted)" }}
-              className="text-[10px] font-mono uppercase tracking-widest mb-1"
-            >
+            <div className="sci-eyebrow mb-2">
               {activeFormula.engine}
             </div>
             <MathBlock latex={activeFormula.latex} display />
           </div>
-          <div className="lg:max-w-xs space-y-2.5 shrink-0">
-            <p style={{ color: "var(--text-muted)" }} className="text-xs leading-relaxed">
+          <div className="lg:max-w-sm space-y-3 shrink-0">
+            <p style={{ color: "var(--text-muted)" }} className="text-sm leading-relaxed">
               {activeFormula.note}
             </p>
-            <Link href={activeFormula.href} className="sci-btn-secondary py-1.5 px-3.5 text-xs">
+            <Link href={activeFormula.href} className="sci-btn-secondary py-2 px-4 text-xs">
               {activeFormula.cta}
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
@@ -353,21 +340,21 @@ export default function HomeDashboardPage() {
       </section>
 
       {/* Connected 4-Stage Pipeline Ribbon */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
         {WORKFLOW_STAGES.map((st) => (
           <Link
             key={st.num}
             href={st.href}
             onMouseMove={handleSpotlightMove}
-            className="sci-panel sci-panel-hover spotlight-card p-5 flex flex-col justify-between gap-3 group"
+            className="sci-panel sci-panel-hover spotlight-card p-6 flex flex-col justify-between gap-4 group"
           >
             <div className="flex items-center justify-between">
               <span
                 style={{
                   borderColor: "var(--border-subtle)",
-                  color: "var(--text-primary)",
+                  color: "var(--accent-cyan)",
                 }}
-                className="font-mono text-xs font-semibold rounded-full border px-2.5 py-0.5"
+                className="font-mono text-xs font-bold rounded-full border px-3 py-1"
               >
                 {st.num}
               </span>
@@ -379,11 +366,11 @@ export default function HomeDashboardPage() {
             <div>
               <h2
                 style={{ color: "var(--text-primary)" }}
-                className="font-display text-sm font-semibold"
+                className="font-display text-base font-bold"
               >
                 {st.title}
               </h2>
-              <p style={{ color: "var(--text-muted)" }} className="text-xs mt-1 leading-relaxed">
+              <p style={{ color: "var(--text-muted)" }} className="text-[13px] mt-1.5 leading-relaxed">
                 {st.desc}
               </p>
             </div>
@@ -393,22 +380,22 @@ export default function HomeDashboardPage() {
 
       {/* Spotlight Bento Laboratory Matrix */}
       {LAB_TIERS.map((group) => (
-        <section key={group.tier} className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-1">
+        <section key={group.tier} className="space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
             <div>
               <h2
                 style={{ color: "var(--text-primary)" }}
-                className="font-display text-lg font-semibold"
+                className="font-display text-xl sm:text-2xl font-bold"
               >
                 {group.tier}
               </h2>
-              <p style={{ color: "var(--text-muted)" }} className="text-xs mt-0.5">
+              <p style={{ color: "var(--text-muted)" }} className="text-sm mt-1">
                 {group.subtitle}
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
             {group.cards.map((lab) => {
               const Icon = lab.icon;
               return (
@@ -416,9 +403,9 @@ export default function HomeDashboardPage() {
                   key={lab.href}
                   href={lab.href}
                   onMouseMove={handleSpotlightMove}
-                  className="sci-panel sci-panel-hover spotlight-card p-5 flex flex-col justify-between gap-4 group"
+                  className="sci-panel sci-panel-hover spotlight-card p-6 flex flex-col justify-between gap-5 group"
                 >
-                  <div className="space-y-3">
+                  <div className="space-y-3.5">
                     <div className="flex items-center justify-between">
                       <div
                         style={{
@@ -426,9 +413,9 @@ export default function HomeDashboardPage() {
                           borderColor: "var(--border-subtle)",
                           color: "var(--text-primary)",
                         }}
-                        className="h-9 w-9 rounded-xl border flex items-center justify-center transition-transform duration-200 group-hover:scale-105"
+                        className="h-10 w-10 rounded-xl border flex items-center justify-center transition-all duration-200 group-hover:scale-105 group-hover:border-cyan-400/50"
                       >
-                        <Icon className="h-4 w-4" />
+                        <Icon className="h-5 w-5 text-cyan-400" />
                       </div>
                       <span
                         style={{
@@ -436,7 +423,7 @@ export default function HomeDashboardPage() {
                           borderColor: "var(--border-subtle)",
                           color: "var(--text-muted)",
                         }}
-                        className="rounded-full border px-2.5 py-0.5 text-[10px] font-mono uppercase tracking-wider"
+                        className="rounded-full border px-3 py-1 text-[11px] font-mono uppercase tracking-wider"
                       >
                         {lab.tag}
                       </span>
@@ -444,21 +431,21 @@ export default function HomeDashboardPage() {
                     <div>
                       <h3
                         style={{ color: "var(--text-primary)" }}
-                        className="font-display text-sm font-semibold"
+                        className="font-display text-base font-bold"
                       >
                         {lab.title}
                       </h3>
-                      <p style={{ color: "var(--text-muted)" }} className="text-xs mt-1.5 leading-relaxed">
+                      <p style={{ color: "var(--text-muted)" }} className="text-[13.5px] mt-1.5 leading-relaxed">
                         {lab.desc}
                       </p>
                     </div>
                   </div>
                   <div
                     style={{ color: "var(--text-primary)" }}
-                    className="flex items-center gap-1.5 text-[11px] font-semibold opacity-80 group-hover:opacity-100 transition-opacity"
+                    className="flex items-center gap-2 text-xs font-semibold opacity-80 group-hover:opacity-100 group-hover:text-cyan-400 transition-all"
                   >
                     Open Laboratory
-                    <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" />
+                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
                   </div>
                 </Link>
               );

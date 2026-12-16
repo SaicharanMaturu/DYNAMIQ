@@ -438,7 +438,7 @@ export function HeroPhysicsStage() {
   const activeInfo = MODES.find((m) => m.id === mode)!;
 
   return (
-    <div className="sci-panel hud-frame p-3.5 sm:p-4 flex flex-col gap-3">
+    <div className="sci-panel hud-frame p-4 sm:p-5 flex flex-col gap-3.5">
       {/* Compact single-row mode switcher — never wraps awkwardly */}
       <div className="flex items-center justify-between gap-2">
         <div
@@ -446,7 +446,7 @@ export function HeroPhysicsStage() {
             borderColor: "var(--border-subtle)",
             backgroundColor: "var(--bg-surface-2)",
           }}
-          className="inline-flex items-center rounded-full border p-0.5 gap-0.5 min-w-0"
+          className="inline-flex items-center rounded-full border p-1 gap-1 min-w-0"
         >
           {MODES.map((m) => (
             <button
@@ -454,7 +454,7 @@ export function HeroPhysicsStage() {
               type="button"
               onClick={() => setMode(m.id)}
               title={m.label}
-              className="rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-all"
+              className="rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-all"
               style={
                 mode === m.id
                   ? {
@@ -476,9 +476,9 @@ export function HeroPhysicsStage() {
           type="button"
           onClick={triggerPerturb}
           title="Perturb initial conditions"
-          className="sci-btn-secondary py-1 px-2.5 text-[11px]"
+          className="sci-btn-secondary py-1.5 px-3 text-xs"
         >
-          <RotateCcw className="h-3 w-3" />
+          <RotateCcw className="h-3.5 w-3.5" />
           Perturb
         </button>
       </div>
@@ -503,25 +503,25 @@ export function HeroPhysicsStage() {
         <canvas
           ref={canvasRef}
           width={540}
-          height={330}
-          className="w-full h-[265px] sm:h-[300px] block object-cover"
+          height={340}
+          className="w-full h-[290px] sm:h-[330px] block object-cover"
         />
-        <div className="pointer-events-none absolute top-3 left-3 rounded-full border border-white/15 bg-black/75 px-3 py-1 font-mono text-[10px] text-zinc-100 backdrop-blur-md">
+        <div className="pointer-events-none absolute top-3 left-3 rounded-full border border-white/15 bg-black/75 px-3 py-1 font-mono text-[11px] text-zinc-100 backdrop-blur-md">
           {activeInfo.eq}
         </div>
-        <div className="pointer-events-none absolute bottom-3 right-3 rounded-full border border-white/10 bg-black/75 px-2.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-zinc-300 backdrop-blur-md">
+        <div className="pointer-events-none absolute bottom-3 right-3 rounded-full border border-white/10 bg-black/75 px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-zinc-300 backdrop-blur-md">
           Click to perturb
         </div>
       </div>
 
       <div
         style={{ color: "var(--text-muted)" }}
-        className="flex items-center justify-between gap-2 text-[11px] font-mono px-1"
+        className="flex items-center justify-between gap-2 text-xs font-mono px-1"
       >
         <span className="truncate">{hudLeft}</span>
         <span
-          style={{ color: "var(--text-primary)" }}
-          className="shrink-0 text-[10px] font-semibold tracking-wider uppercase"
+          style={{ color: "var(--accent-cyan)" }}
+          className="shrink-0 text-[11px] font-semibold tracking-wider uppercase"
         >
           {hudRight}
         </span>

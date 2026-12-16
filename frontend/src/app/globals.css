@@ -3,231 +3,394 @@
 @tailwind utilities;
 
 /* ==========================================================================
-   DYNAMIQ DESIGN SYSTEM — OBSIDIAN BLACK (#000000) & ARCHITECTURAL WHITE (#ffffff)
+   DYNAMIQ 2.0 — FLAGSHIP OBSIDIAN (#000000) & DAYLIGHT ARCHITECTURAL (#FFFFFF)
+   PRECISION INSTRUMENT DESIGN SYSTEM
    ========================================================================== */
 
 :root,
 html[data-theme="obsidian"] {
   color-scheme: dark;
   --bg-canvas: #000000;
-  --bg-subsurface: #040406;
-  --bg-surface: #08080a;
-  --bg-surface-2: #0f0f13;
-  --bg-elevated: #17171d;
-  --bg-glass: rgba(10, 10, 14, 0.84);
-  --border-subtle: rgba(255, 255, 255, 0.095);
-  --border-strong: rgba(255, 255, 255, 0.28);
-  --border-specular: rgba(255, 255, 255, 0.065);
+  --bg-subsurface: #050609;
+  --bg-surface: #090a0f;
+  --bg-surface-2: #101219;
+  --bg-elevated: #171a24;
+  --bg-glass: rgba(8, 9, 14, 0.86);
+  --border-subtle: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.3);
+  --border-specular: rgba(255, 255, 255, 0.12);
   --text-primary: #ffffff;
-  --text-secondary: #d4d4d8;
-  --text-muted: #8b8b96;
+  --text-secondary: #e2e4ec;
+  --text-muted: #989caa;
   --btn-primary-bg: #ffffff;
-  --btn-primary-fg: #000000;
-  --btn-secondary-bg: #0c0c10;
-  --btn-secondary-fg: #f4f4f5;
-  --grid-dot: rgba(255, 255, 255, 0.048);
-  --hero-glow: rgba(255, 255, 255, 0.065);
+  --btn-primary-fg: #050609;
+  --btn-secondary-bg: rgba(18, 20, 28, 0.88);
+  --btn-secondary-fg: #f4f5f8;
+  --grid-dot: rgba(255, 255, 255, 0.045);
+  --grid-line: rgba(255, 255, 255, 0.025);
+  --hero-glow: rgba(34, 211, 238, 0.11);
   --accent-cyan: #22d3ee;
   --accent-emerald: #34d399;
   --accent-violet: #a78bfa;
   --accent-amber: #fbbf24;
   --accent-rose: #fb7185;
-  --panel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 14px 36px -20px rgba(0, 0, 0, 0.9);
-  --panel-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.11), 0 22px 46px -18px rgba(255, 255, 255, 0.085);
+  --panel-bg-grad: linear-gradient(
+    162deg,
+    rgba(19, 21, 30, 0.94) 0%,
+    rgba(9, 10, 15, 0.97) 55%,
+    rgba(4, 5, 8, 0.99) 100%
+  );
+  --panel-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.11),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.03),
+    0 20px 50px -24px rgba(0, 0, 0, 0.96);
+  --panel-shadow-hover:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+    0 28px 64px -20px rgba(34, 211, 238, 0.14),
+    0 16px 36px -18px rgba(0, 0, 0, 0.95);
 }
 
 html[data-theme="daylight"] {
   color-scheme: light;
   --bg-canvas: #ffffff;
-  --bg-subsurface: #f7f7f9;
+  --bg-subsurface: #f7f8fb;
   --bg-surface: #ffffff;
-  --bg-surface-2: #f2f2f5;
-  --bg-elevated: #e8e8ed;
-  --bg-glass: rgba(255, 255, 255, 0.9);
-  --border-subtle: rgba(9, 9, 11, 0.095);
-  --border-strong: rgba(9, 9, 11, 0.24);
-  --border-specular: rgba(255, 255, 255, 0.95);
-  --text-primary: #09090b;
-  --text-secondary: #27272a;
-  --text-muted: #52525b;
-  --btn-primary-bg: #09090b;
+  --bg-surface-2: #f1f3f8;
+  --bg-elevated: #e7eaf2;
+  --bg-glass: rgba(255, 255, 255, 0.92);
+  --border-subtle: rgba(15, 23, 42, 0.1);
+  --border-strong: rgba(15, 23, 42, 0.26);
+  --border-specular: rgba(255, 255, 255, 0.96);
+  --text-primary: #09090f;
+  --text-secondary: #222531;
+  --text-muted: #525866;
+  --btn-primary-bg: #0a0b10;
   --btn-primary-fg: #ffffff;
   --btn-secondary-bg: #ffffff;
-  --btn-secondary-fg: #09090b;
-  --grid-dot: rgba(9, 9, 11, 0.055);
-  --hero-glow: rgba(9, 9, 11, 0.035);
+  --btn-secondary-fg: #0a0b10;
+  --grid-dot: rgba(15, 23, 42, 0.055);
+  --grid-line: rgba(15, 23, 42, 0.028);
+  --hero-glow: rgba(8, 145, 178, 0.06);
   --accent-cyan: #0891b2;
   --accent-emerald: #059669;
   --accent-violet: #6d28d9;
   --accent-amber: #b45309;
   --accent-rose: #be123c;
-  --panel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 8px -2px rgba(9, 9, 11, 0.05), 0 10px 28px -14px rgba(9, 9, 11, 0.07);
-  --panel-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 1), 0 18px 38px -14px rgba(9, 9, 11, 0.14);
+  --panel-bg-grad: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(249, 250, 253, 0.98) 100%
+  );
+  --panel-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 1),
+    0 4px 16px -4px rgba(15, 23, 42, 0.06),
+    0 18px 40px -20px rgba(15, 23, 42, 0.09);
+  --panel-shadow-hover:
+    inset 0 1px 0 0 rgba(255, 255, 255, 1),
+    0 24px 52px -18px rgba(8, 145, 178, 0.14),
+    0 12px 24px -10px rgba(15, 23, 42, 0.08);
 }
 
 html {
-  scroll-behavior: smooth;
   background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-size: 16px;
+  scroll-behavior: smooth;
 }
 
 body {
   background-color: var(--bg-canvas);
   background-image:
-    radial-gradient(ellipse 82% 45% at 50% -14%, var(--hero-glow), transparent 72%),
-    radial-gradient(ellipse 50% 30% at 88% 4%, rgba(34, 211, 238, 0.03), transparent 70%),
-    radial-gradient(circle at 1px 1px, var(--grid-dot) 1px, transparent 0);
-  background-size: 100% 100%, 100% 100%, 26px 26px;
+    radial-gradient(ellipse 85% 48% at 50% -14%, var(--hero-glow), transparent 64%),
+    radial-gradient(ellipse 52% 42% at 94% 8%, rgba(167, 139, 250, 0.075), transparent 62%),
+    radial-gradient(circle at 1px 1px, var(--grid-dot) 1.15px, transparent 0),
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 34px 34px, 136px 136px, 136px 136px;
+  background-attachment: fixed;
   color: var(--text-secondary);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-  line-height: 1.62;
-  transition: background-color 220ms ease, color 220ms ease;
+  font-size: 0.94rem;
+  line-height: 1.65;
+  letter-spacing: -0.008em;
+  overflow-x: hidden;
+  transition: background-color 280ms ease, color 280ms ease;
 }
 
-h1, h2, h3, h4, .font-heading {
-  font-family: var(--font-jakarta), var(--font-inter), system-ui, sans-serif;
-  letter-spacing: -0.026em;
+html[data-theme="daylight"] body {
+  background-image:
+    radial-gradient(ellipse 85% 45% at 50% -14%, rgba(8, 145, 178, 0.075), transparent 64%),
+    radial-gradient(ellipse 48% 36% at 92% 6%, rgba(109, 40, 217, 0.045), transparent 60%),
+    radial-gradient(circle at 1px 1px, var(--grid-dot) 1px, transparent 0),
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
 }
 
+/* Numeric telemetry & display lockup discipline */
 .tabular-nums,
 .font-mono {
   font-variant-numeric: tabular-nums;
 }
 
-/* Architectural Specular Glass Panels */
+.font-display {
+  letter-spacing: -0.025em;
+}
+
+/* ==========================================================================
+   ELEVATED LEGIBILITY FLOOR — ELIMINATES CRAMPED MICROSCOPIC LABELS
+   ========================================================================== */
+
+main .text-\[10px\] {
+  font-size: 0.74rem;
+  line-height: 1.45;
+}
+
+main .text-\[11px\] {
+  font-size: 0.805rem;
+  line-height: 1.5;
+}
+
+/* Crisp uniform spacing & polish for every scientific data table */
+main table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+}
+
+main table thead th {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.75rem 0.9rem;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+html[data-theme="daylight"] main table thead th {
+  background: rgba(15, 23, 42, 0.025);
+}
+
+main table tbody td {
+  padding: 0.75rem 0.9rem;
+  font-size: 0.84rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+  transition: background-color 150ms ease;
+}
+
+html[data-theme="daylight"] main table tbody td {
+  border-bottom-color: rgba(15, 23, 42, 0.06);
+}
+
+main table tbody tr:hover td {
+  background-color: rgba(34, 211, 238, 0.055);
+}
+
+html[data-theme="daylight"] main table tbody tr:hover td {
+  background-color: rgba(8, 145, 178, 0.055);
+}
+
+/* ==========================================================================
+   ARCHITECTURAL GLASS PANELS & SPECULAR SURFACES
+   ========================================================================== */
+
 .sci-panel {
-  background: var(--bg-surface);
+  position: relative;
+  border-radius: 1.15rem;
   border: 1px solid var(--border-subtle);
-  border-radius: 1rem;
+  background: var(--panel-bg-grad);
+  backdrop-filter: blur(18px) saturate(135%);
   box-shadow: var(--panel-shadow);
-  transition: border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
-              box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
-              transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-              background-color 220ms ease;
+  transition:
+    border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 240ms ease;
+}
+
+.sci-panel-hover {
+  cursor: pointer;
 }
 
 .sci-panel-hover:hover {
-  border-color: var(--border-strong);
+  transform: translateY(-3px);
   box-shadow: var(--panel-shadow-hover);
-  transform: translateY(-2px);
 }
 
 html[data-theme="obsidian"] .sci-panel-hover:hover {
-  background: #0b0b0f;
+  border-color: rgba(34, 211, 238, 0.38);
 }
 
 html[data-theme="daylight"] .sci-panel-hover:hover {
-  background: #ffffff;
+  border-color: rgba(8, 145, 178, 0.42);
 }
 
 .sci-subsurface {
-  background: var(--bg-subsurface);
+  border-radius: 0.95rem;
   border: 1px solid var(--border-subtle);
-  border-radius: 0.75rem;
+  background-color: var(--bg-subsurface);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+html[data-theme="daylight"] .sci-subsurface {
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.035);
 }
 
 .sci-eyebrow {
   font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 0.65rem;
-  font-weight: 600;
-  letter-spacing: 0.16em;
+  font-size: 0.72rem;
+  font-weight: 700;
   text-transform: uppercase;
-  color: var(--text-muted);
+  letter-spacing: 0.14em;
+  color: var(--accent-cyan);
 }
 
-/* Precision Metric Tiles */
+/* ==========================================================================
+   MONUMENTAL TELEMETRY METRIC CARDS
+   ========================================================================== */
+
 .sci-metric {
-  background: var(--bg-subsurface);
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.95rem;
   border: 1px solid var(--border-subtle);
-  border-radius: 0.7rem;
-  padding: 0.625rem 0.75rem;
-  transition: border-color 180ms ease, background-color 180ms ease;
+  background: linear-gradient(155deg, var(--bg-surface-2) 0%, var(--bg-subsurface) 100%);
+  padding: 0.95rem 1.15rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition:
+    border-color 200ms ease,
+    transform 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.sci-metric::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent-cyan), var(--accent-violet), transparent);
+  opacity: 0.45;
+  transition: opacity 200ms ease;
 }
 
 .sci-metric:hover {
+  transform: translateY(-2px);
   border-color: var(--border-strong);
+  box-shadow: 0 12px 28px -16px rgba(34, 211, 238, 0.25);
+}
+
+.sci-metric:hover::before {
+  opacity: 0.95;
 }
 
 .sci-metric-label {
-  display: block;
   font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 0.625rem;
-  letter-spacing: 0.06em;
+  font-size: 0.72rem;
+  font-weight: 600;
   text-transform: uppercase;
+  letter-spacing: 0.09em;
   color: var(--text-muted);
-  margin-bottom: 0.15rem;
+  margin-bottom: 0.28rem;
 }
 
 .sci-metric-value {
   font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  font-size: 1.24rem;
+  line-height: 1.25;
+  font-weight: 700;
   color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
 }
 
-/* Segmented Controls & Interactive Tabs */
+/* ==========================================================================
+   PRECISION SEGMENTED TRACKS & NAVIGATION PILLS
+   ========================================================================== */
+
 .sci-segment {
   display: inline-flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.25rem;
-  border-radius: 0.75rem;
-  background: var(--bg-subsurface);
+  gap: 0.35rem;
+  padding: 0.35rem;
+  border-radius: 0.95rem;
   border: 1px solid var(--border-subtle);
+  background-color: var(--bg-subsurface);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.25);
 }
 
 .sci-segment-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
-  padding: 0.35rem 0.72rem;
-  border-radius: 0.52rem;
-  font-size: 0.75rem;
-  font-weight: 500;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 0.7rem;
+  padding: 0.5rem 0.95rem;
+  font-size: 0.82rem;
+  font-weight: 600;
   color: var(--text-muted);
-  background: transparent;
+  transition: all 180ms cubic-bezier(0.22, 1, 0.36, 1);
   border: 1px solid transparent;
-  transition: all 160ms cubic-bezier(0.22, 1, 0.36, 1);
   cursor: pointer;
 }
 
 .sci-segment-btn:hover:not(:disabled) {
   color: var(--text-primary);
-  background: var(--bg-surface-2);
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+html[data-theme="daylight"] .sci-segment-btn:hover:not(:disabled) {
+  background-color: rgba(15, 23, 42, 0.05);
 }
 
 .sci-segment-btn-active {
-  background: var(--btn-primary-bg) !important;
+  background-color: var(--btn-primary-bg) !important;
   color: var(--btn-primary-fg) !important;
-  font-weight: 600;
-  box-shadow: 0 2px 10px -2px rgba(0, 0, 0, 0.3);
+  border-color: var(--btn-primary-bg) !important;
+  box-shadow:
+    0 6px 20px -6px rgba(255, 255, 255, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
-/* Dropzone Studio */
+html[data-theme="daylight"] .sci-segment-btn-active {
+  box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.35);
+}
+
+/* ==========================================================================
+   DROPZONE PORTALS & FORM INPUT CONTROLS
+   ========================================================================== */
+
 .sci-dropzone {
   border: 1.5px dashed var(--border-strong);
-  border-radius: 0.9rem;
-  background: var(--bg-subsurface);
-  transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
+  border-radius: 1.2rem;
+  background: radial-gradient(circle at 50% 0%, rgba(34, 211, 238, 0.06), transparent 70%),
+    var(--bg-subsurface);
+  transition: all 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .sci-dropzone:hover,
 .sci-dropzone-active {
-  border-color: var(--text-primary);
-  background: var(--bg-surface-2);
+  border-color: var(--accent-cyan);
+  background: radial-gradient(circle at 50% 0%, rgba(34, 211, 238, 0.14), transparent 75%),
+    var(--bg-surface-2);
+  box-shadow: 0 0 36px -14px rgba(34, 211, 238, 0.35);
 }
 
-/* Inputs & Selects */
 .sci-input {
-  background-color: var(--bg-surface-2);
+  width: 100%;
+  border-radius: 0.8rem;
   border: 1px solid var(--border-subtle);
-  border-radius: 0.62rem;
+  background-color: var(--bg-subsurface);
+  padding: 0.62rem 0.9rem;
+  font-size: 0.88rem;
+  font-weight: 500;
   color: var(--text-primary);
-  padding: 0.48rem 0.75rem;
-  font-size: 0.8125rem;
-  min-height: 2.35rem;
-  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+  outline: none;
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
 }
 
 .sci-input:hover:not(:disabled) {
@@ -235,9 +398,9 @@ html[data-theme="daylight"] .sci-panel-hover:hover {
 }
 
 .sci-input:focus {
-  outline: none;
-  border-color: var(--text-primary);
-  box-shadow: 0 0 0 3px rgba(161, 161, 170, 0.22);
+  border-color: var(--accent-cyan);
+  background-color: var(--bg-surface);
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.22);
 }
 
 .sci-input:disabled {
@@ -245,159 +408,295 @@ html[data-theme="daylight"] .sci-panel-hover:hover {
   cursor: not-allowed;
 }
 
-/* Stark Monochrome High-Contrast Primary & Secondary Buttons */
-.sci-btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  white-space: nowrap;
-  flex-shrink: 0;
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
-  font-family: var(--font-jakarta), var(--font-inter), sans-serif;
-  font-weight: 600;
-  font-size: 0.8125rem;
-  line-height: 1.2;
-  border: 1px solid var(--border-strong);
-  border-radius: 9999px;
-  padding: 0.56rem 1.22rem;
-  box-shadow: 0 6px 22px -6px rgba(255, 255, 255, 0.24);
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-              box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
-              opacity 180ms ease,
-              background-color 180ms ease;
+/* Custom precision range sliders across all interactive labs */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(34, 211, 238, 0.45), rgba(167, 139, 250, 0.35));
+  outline: none;
   cursor: pointer;
 }
 
+html[data-theme="daylight"] input[type="range"] {
+  background: linear-gradient(90deg, rgba(8, 145, 178, 0.32), rgba(109, 40, 217, 0.25));
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 2.5px solid var(--accent-cyan);
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.65);
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+html[data-theme="daylight"] input[type="range"]::-webkit-slider-thumb {
+  background: #0a0b10;
+  border-color: #0891b2;
+  box-shadow: 0 2px 10px rgba(8, 145, 178, 0.35);
+}
+
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+  box-shadow: 0 0 20px rgba(34, 211, 238, 0.9);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 2.5px solid var(--accent-cyan);
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.65);
+}
+
+/* ==========================================================================
+   MAGNETIC TACTILE BUTTONS (LUMINOUS SHEEN + SPRING DETENT)
+   ========================================================================== */
+
+.sci-btn-primary {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  border-radius: 0.85rem;
+  padding: 0.66rem 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  background: linear-gradient(180deg, #ffffff 0%, #e4e6ef 100%);
+  color: #06070a;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 12px 30px -10px rgba(255, 255, 255, 0.38),
+    0 4px 12px -4px rgba(34, 211, 238, 0.2);
+  transition: all 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+}
+
+.sci-btn-primary::after {
+  content: "";
+  position: absolute;
+  top: -50%;
+  left: -65%;
+  width: 45%;
+  height: 200%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.65),
+    transparent
+  );
+  transform: rotate(22deg);
+  transition: left 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.sci-btn-primary:hover:not(:disabled)::after {
+  left: 125%;
+}
+
 html[data-theme="daylight"] .sci-btn-primary {
-  box-shadow: 0 6px 18px -6px rgba(9, 9, 11, 0.28);
+  background: linear-gradient(180deg, #161822 0%, #07080d 100%);
+  color: #ffffff;
+  border-color: #07080d;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 12px 26px -10px rgba(9, 9, 15, 0.42);
 }
 
 .sci-btn-primary:hover:not(:disabled) {
-  opacity: 0.92;
-  transform: translateY(-1px);
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 18px 38px -8px rgba(255, 255, 255, 0.5),
+    0 0 24px -4px rgba(34, 211, 238, 0.32);
+}
+
+html[data-theme="daylight"] .sci-btn-primary:hover:not(:disabled) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 16px 32px -8px rgba(15, 23, 42, 0.5);
 }
 
 .sci-btn-primary:active:not(:disabled) {
-  transform: translateY(0) scale(0.985);
+  transform: scale(0.98);
 }
 
 .sci-btn-primary:disabled {
-  opacity: 0.4;
+  opacity: 0.45;
   cursor: not-allowed;
   transform: none;
-  box-shadow: none;
 }
 
 .sci-btn-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.42rem;
-  white-space: nowrap;
-  flex-shrink: 0;
-  background-color: var(--btn-secondary-bg);
-  border: 1px solid var(--border-subtle);
+  gap: 0.5rem;
+  border-radius: 0.85rem;
+  padding: 0.6rem 1.1rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  background: linear-gradient(180deg, rgba(24, 26, 36, 0.92), rgba(11, 13, 19, 0.96));
   color: var(--btn-secondary-fg);
-  font-family: var(--font-jakarta), var(--font-inter), sans-serif;
-  font-weight: 500;
-  font-size: 0.8125rem;
-  line-height: 1.2;
-  border-radius: 9999px;
-  padding: 0.52rem 1.02rem;
-  transition: border-color 180ms ease,
-              background-color 180ms ease,
-              color 180ms ease,
-              transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 4px 14px -6px rgba(0, 0, 0, 0.7);
+  transition: all 190ms cubic-bezier(0.22, 1, 0.36, 1);
   cursor: pointer;
+}
+
+html[data-theme="daylight"] .sci-btn-secondary {
+  background: linear-gradient(180deg, #ffffff 0%, #f5f7fb 100%);
+  color: #0b0c12;
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 2px 8px -2px rgba(15, 23, 42, 0.06);
 }
 
 .sci-btn-secondary:hover:not(:disabled) {
-  border-color: var(--border-strong);
-  background-color: var(--bg-elevated);
-  transform: translateY(-1px);
+  border-color: rgba(34, 211, 238, 0.48);
+  color: #ffffff;
+  background: linear-gradient(180deg, rgba(32, 36, 50, 0.98), rgba(16, 18, 28, 0.98));
+  transform: translateY(-1.5px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 10px 24px -12px rgba(34, 211, 238, 0.35);
+}
+
+html[data-theme="daylight"] .sci-btn-secondary:hover:not(:disabled) {
+  border-color: #0891b2;
+  color: #09090f;
+  background: #ffffff;
+  box-shadow: 0 8px 20px -10px rgba(8, 145, 178, 0.25);
 }
 
 .sci-btn-secondary:active:not(:disabled) {
-  transform: translateY(0) scale(0.985);
+  transform: scale(0.98);
 }
 
 .sci-btn-secondary:disabled {
-  opacity: 0.4;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
-/* Structured Scientific Answer & Insight Surfaces */
 .sci-answer-surface {
-  background: var(--bg-subsurface);
-  border: 1px solid var(--border-subtle);
-  border-left: 3px solid var(--text-primary);
-  border-radius: 0.85rem;
-  box-shadow: var(--panel-shadow);
+  border-radius: 1.05rem;
+  border: 1px solid rgba(52, 211, 153, 0.32);
+  background:
+    radial-gradient(ellipse 90% 45% at 50% 0%, rgba(52, 211, 153, 0.08), transparent 70%),
+    var(--bg-subsurface);
+  padding: 1.45rem;
+  box-shadow:
+    inset 0 1px 0 rgba(52, 211, 153, 0.14),
+    0 16px 36px -22px rgba(0, 0, 0, 0.8);
 }
 
-/* Smooth range sliders */
-input[type="range"] {
-  height: 5px;
-  border-radius: 999px;
-  cursor: pointer;
-  accent-color: var(--text-primary);
+html[data-theme="daylight"] .sci-answer-surface {
+  border-color: rgba(5, 150, 105, 0.28);
+  background:
+    radial-gradient(ellipse 90% 45% at 50% 0%, rgba(5, 150, 105, 0.05), transparent 70%),
+    #f9fcfa;
+  box-shadow: 0 8px 24px -12px rgba(5, 150, 105, 0.12);
 }
 
-/* Semantic Status Pills (Obsidian + Daylight Clean) */
+/* ==========================================================================
+   DIAGNOSTIC TELEMETRY PILLS
+   ========================================================================== */
+
 .sci-pill-pass {
-  border: 1px solid rgba(16, 185, 129, 0.42);
-  background: rgba(16, 185, 129, 0.13);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  border: 1px solid rgba(52, 211, 153, 0.42);
+  background-color: rgba(16, 185, 129, 0.14);
   color: #6ee7b7;
+  padding: 0.28rem 0.72rem;
+  font-size: 0.74rem;
+  font-weight: 600;
 }
 html[data-theme="daylight"] .sci-pill-pass {
-  border-color: rgba(5, 150, 105, 0.36);
-  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(5, 150, 105, 0.38);
+  background-color: rgba(5, 150, 105, 0.1);
   color: #065f46;
 }
 
 .sci-pill-warn {
-  border: 1px solid rgba(245, 158, 11, 0.42);
-  background: rgba(245, 158, 11, 0.13);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  background-color: rgba(245, 158, 11, 0.14);
   color: #fde68a;
+  padding: 0.28rem 0.72rem;
+  font-size: 0.74rem;
+  font-weight: 600;
 }
 html[data-theme="daylight"] .sci-pill-warn {
-  border-color: rgba(180, 83, 9, 0.34);
-  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(180, 83, 9, 0.38);
+  background-color: rgba(217, 119, 6, 0.1);
   color: #92400e;
 }
 
 .sci-pill-fail {
-  border: 1px solid rgba(244, 63, 94, 0.45);
-  background: rgba(244, 63, 94, 0.13);
-  color: #fda4af;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 113, 133, 0.44);
+  background-color: rgba(244, 63, 94, 0.14);
+  color: #fecdd3;
+  padding: 0.28rem 0.72rem;
+  font-size: 0.74rem;
+  font-weight: 600;
 }
 html[data-theme="daylight"] .sci-pill-fail {
-  border-color: rgba(190, 18, 60, 0.34);
-  background: rgba(244, 63, 94, 0.1);
+  border-color: rgba(190, 18, 60, 0.38);
+  background-color: rgba(225, 29, 72, 0.1);
   color: #9f1239;
 }
 
 .sci-pill-info {
-  border: 1px solid rgba(34, 211, 238, 0.38);
-  background: rgba(34, 211, 238, 0.11);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  border: 1px solid rgba(34, 211, 238, 0.42);
+  background-color: rgba(6, 182, 212, 0.14);
   color: #a5f3fc;
+  padding: 0.28rem 0.72rem;
+  font-size: 0.74rem;
+  font-weight: 600;
 }
 html[data-theme="daylight"] .sci-pill-info {
-  border-color: rgba(8, 145, 178, 0.32);
-  background: rgba(8, 145, 178, 0.09);
-  color: #155e75;
+  border-color: rgba(8, 145, 178, 0.38);
+  background-color: rgba(8, 145, 178, 0.1);
+  color: #0e7490;
 }
 
 /* ==========================================================================
-   FULL-APP THEME HARMONIZATION (Obsidian Black & Daylight White across all labs)
+   OBSIDIAN HARMONIZATION (PITCH BLACK CHROME + VIBRANT TELEMETRY ACCENTS)
    ========================================================================== */
 
 html[data-theme="obsidian"] .bg-slate-950,
 html[data-theme="obsidian"] .bg-slate-950\/90,
-html[data-theme="obsidian"] .bg-slate-950\/80 {
-  background-color: #050507 !important;
+html[data-theme="obsidian"] .bg-slate-950\/80,
+html[data-theme="obsidian"] .bg-slate-950\/70,
+html[data-theme="obsidian"] .bg-slate-950\/60 {
+  background-color: rgba(6, 7, 11, 0.88) !important;
 }
 
 html[data-theme="obsidian"] .bg-slate-900,
@@ -405,44 +704,29 @@ html[data-theme="obsidian"] .bg-slate-900\/90,
 html[data-theme="obsidian"] .bg-slate-900\/80,
 html[data-theme="obsidian"] .bg-slate-900\/70,
 html[data-theme="obsidian"] .bg-slate-900\/60,
-html[data-theme="obsidian"] .bg-slate-900\/50 {
-  background-color: #0b0b0e !important;
+html[data-theme="obsidian"] .bg-slate-900\/50,
+html[data-theme="obsidian"] .bg-slate-900\/40 {
+  background-color: rgba(13, 15, 22, 0.9) !important;
 }
 
 html[data-theme="obsidian"] .border-slate-800,
+html[data-theme="obsidian"] .border-slate-800\/80,
 html[data-theme="obsidian"] .border-slate-800\/70,
 html[data-theme="obsidian"] .border-slate-800\/60,
-html[data-theme="obsidian"] .border-slate-700 {
-  border-color: rgba(255, 255, 255, 0.1) !important;
+html[data-theme="obsidian"] .border-slate-700,
+html[data-theme="obsidian"] .border-slate-700\/80 {
+  border-color: rgba(255, 255, 255, 0.115) !important;
 }
 
-html[data-theme="obsidian"] .text-sky-400,
-html[data-theme="obsidian"] .text-sky-300,
-html[data-theme="obsidian"] .text-sky-200,
-html[data-theme="obsidian"] .text-cyan-400,
-html[data-theme="obsidian"] .text-cyan-300,
-html[data-theme="obsidian"] .text-cyan-200 {
-  color: #f4f4f5 !important;
-}
+/* ==========================================================================
+   CRISP ARCHITECTURAL DAYLIGHT WHITE THEME REMAPPING (ALL 14 LABS)
+   ========================================================================== */
 
-html[data-theme="obsidian"] .bg-cyan-500\/20,
-html[data-theme="obsidian"] .bg-sky-500\/10,
-html[data-theme="obsidian"] .bg-sky-500\/12 {
-  background-color: rgba(255, 255, 255, 0.08) !important;
-}
-
-html[data-theme="obsidian"] .border-cyan-400,
-html[data-theme="obsidian"] .border-cyan-500\/40,
-html[data-theme="obsidian"] .border-sky-400\/25,
-html[data-theme="obsidian"] .border-sky-400\/30 {
-  border-color: rgba(255, 255, 255, 0.28) !important;
-}
-
-/* Crisp White Theme (Daylight Mode) Remapping across all 14 Lab pages */
 html[data-theme="daylight"] .text-white,
 html[data-theme="daylight"] .text-slate-100,
-html[data-theme="daylight"] .text-slate-200 {
-  color: #09090b !important;
+html[data-theme="daylight"] .text-slate-200,
+html[data-theme="daylight"] .text-zinc-100 {
+  color: #09090f !important;
 }
 
 html[data-theme="daylight"] .sci-btn-primary,
@@ -453,19 +737,25 @@ html[data-theme="daylight"] .sci-segment-btn-active * {
 }
 
 html[data-theme="daylight"] .text-slate-300,
-html[data-theme="daylight"] .text-zinc-200 {
-  color: #27272a !important;
+html[data-theme="daylight"] .text-zinc-200,
+html[data-theme="daylight"] .text-zinc-300 {
+  color: #27272f !important;
 }
 
 html[data-theme="daylight"] .text-slate-400,
-html[data-theme="daylight"] .text-slate-500 {
-  color: #52525b !important;
+html[data-theme="daylight"] .text-slate-500,
+html[data-theme="daylight"] .text-zinc-400,
+html[data-theme="daylight"] .text-zinc-500 {
+  color: #525866 !important;
 }
 
 html[data-theme="daylight"] .bg-slate-950,
 html[data-theme="daylight"] .bg-slate-950\/90,
-html[data-theme="daylight"] .bg-slate-950\/80 {
-  background-color: #f4f4f6 !important;
+html[data-theme="daylight"] .bg-slate-950\/80,
+html[data-theme="daylight"] .bg-slate-950\/70,
+html[data-theme="daylight"] .bg-slate-950\/60,
+html[data-theme="daylight"] .bg-zinc-950 {
+  background-color: #f4f6fa !important;
 }
 
 html[data-theme="daylight"] .bg-slate-900,
@@ -474,42 +764,61 @@ html[data-theme="daylight"] .bg-slate-900\/80,
 html[data-theme="daylight"] .bg-slate-900\/70,
 html[data-theme="daylight"] .bg-slate-900\/60,
 html[data-theme="daylight"] .bg-slate-900\/50,
-html[data-theme="daylight"] .bg-slate-900\/40 {
+html[data-theme="daylight"] .bg-slate-900\/40,
+html[data-theme="daylight"] .bg-zinc-900 {
   background-color: #ffffff !important;
 }
 
+html[data-theme="daylight"] .bg-white\/5,
+html[data-theme="daylight"] .bg-white\/\[0\.04\],
+html[data-theme="daylight"] .bg-white\/\[0\.03\],
+html[data-theme="daylight"] .bg-white\/\[0\.02\] {
+  background-color: rgba(15, 23, 42, 0.035) !important;
+}
+
+html[data-theme="daylight"] .bg-cyan-950\/40,
 html[data-theme="daylight"] .bg-cyan-950\/30,
+html[data-theme="daylight"] .bg-cyan-950\/20,
 html[data-theme="daylight"] .bg-cyan-500\/10,
 html[data-theme="daylight"] .bg-cyan-500\/15,
 html[data-theme="daylight"] .bg-cyan-500\/20,
 html[data-theme="daylight"] .bg-cyan-500\/25 {
-  background-color: rgba(8, 145, 178, 0.08) !important;
+  background-color: rgba(8, 145, 178, 0.09) !important;
 }
 
 html[data-theme="daylight"] .bg-emerald-950\/30,
+html[data-theme="daylight"] .bg-emerald-950\/20,
 html[data-theme="daylight"] .bg-emerald-500\/15 {
   background-color: rgba(5, 150, 105, 0.09) !important;
 }
 
 html[data-theme="daylight"] .bg-amber-950\/30,
+html[data-theme="daylight"] .bg-amber-950\/20,
 html[data-theme="daylight"] .bg-amber-500\/10,
 html[data-theme="daylight"] .bg-amber-500\/15 {
-  background-color: rgba(217, 119, 6, 0.09) !important;
+  background-color: rgba(180, 83, 9, 0.09) !important;
 }
 
-html[data-theme="daylight"] .bg-violet-950\/30 {
-  background-color: rgba(109, 40, 217, 0.08) !important;
+html[data-theme="daylight"] .bg-violet-950\/30,
+html[data-theme="daylight"] .bg-violet-950\/20,
+html[data-theme="daylight"] .bg-violet-500\/15 {
+  background-color: rgba(109, 40, 217, 0.09) !important;
 }
 
-html[data-theme="daylight"] .bg-rose-500\/10 {
-  background-color: rgba(190, 18, 60, 0.08) !important;
+html[data-theme="daylight"] .bg-rose-500\/10,
+html[data-theme="daylight"] .bg-rose-950\/30 {
+  background-color: rgba(190, 18, 60, 0.09) !important;
 }
 
 html[data-theme="daylight"] .border-slate-800,
+html[data-theme="daylight"] .border-slate-800\/80,
 html[data-theme="daylight"] .border-slate-800\/70,
 html[data-theme="daylight"] .border-slate-800\/60,
-html[data-theme="daylight"] .border-slate-700 {
-  border-color: rgba(9, 9, 11, 0.11) !important;
+html[data-theme="daylight"] .border-slate-700,
+html[data-theme="daylight"] .border-slate-700\/80,
+html[data-theme="daylight"] .border-white\/10,
+html[data-theme="daylight"] .border-white\/15 {
+  border-color: rgba(15, 23, 42, 0.12) !important;
 }
 
 html[data-theme="daylight"] .text-sky-400,
@@ -550,14 +859,14 @@ html[data-theme="daylight"] .text-violet-200 {
    ========================================================================== */
 
 .hero-headline-gradient {
-  background: linear-gradient(180deg, #ffffff 0%, #ffffff 55%, #8e8e98 100%);
+  background: linear-gradient(135deg, #ffffff 0%, #f1f5f9 48%, #a5f3fc 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
 html[data-theme="daylight"] .hero-headline-gradient {
-  background: linear-gradient(180deg, #09090b 0%, #18181b 60%, #52525b 100%);
+  background: linear-gradient(135deg, #09090f 0%, #1e293b 58%, #0e7490 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -576,17 +885,18 @@ html[data-theme="daylight"] .hero-headline-gradient {
   opacity: 0;
   transition: opacity 280ms ease;
   background: radial-gradient(
-    380px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(255, 255, 255, 0.085),
-    transparent 65%
+    420px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(34, 211, 238, 0.11),
+    rgba(255, 255, 255, 0.04) 40%,
+    transparent 68%
   );
 }
 
 html[data-theme="daylight"] .spotlight-card::before {
   background: radial-gradient(
-    380px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(9, 9, 11, 0.055),
-    transparent 65%
+    420px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(8, 145, 178, 0.075),
+    transparent 66%
   );
 }
 
@@ -594,26 +904,26 @@ html[data-theme="daylight"] .spotlight-card::before {
   opacity: 1;
 }
 
-/* Subtle architectural HUD corner brackets */
+/* Precision architectural HUD corner brackets */
 .hud-frame {
   position: relative;
 }
 .hud-frame::after {
   content: "";
   position: absolute;
-  inset: 10px;
+  inset: 12px;
   pointer-events: none;
-  border-radius: 0.65rem;
+  border-radius: 0.75rem;
   background:
-    linear-gradient(to right, var(--border-strong) 1px, transparent 1px) 0 0 / 12px 1px no-repeat,
-    linear-gradient(to bottom, var(--border-strong) 1px, transparent 1px) 0 0 / 1px 12px no-repeat,
-    linear-gradient(to left, var(--border-strong) 1px, transparent 1px) 100% 0 / 12px 1px no-repeat,
-    linear-gradient(to bottom, var(--border-strong) 1px, transparent 1px) 100% 0 / 1px 12px no-repeat,
-    linear-gradient(to right, var(--border-strong) 1px, transparent 1px) 0 100% / 12px 1px no-repeat,
-    linear-gradient(to top, var(--border-strong) 1px, transparent 1px) 0 100% / 1px 12px no-repeat,
-    linear-gradient(to left, var(--border-strong) 1px, transparent 1px) 100% 100% / 12px 1px no-repeat,
-    linear-gradient(to top, var(--border-strong) 1px, transparent 1px) 100% 100% / 1px 12px no-repeat;
-  opacity: 0.48;
+    linear-gradient(to right, var(--accent-cyan) 1.5px, transparent 1.5px) 0 0 / 16px 1.5px no-repeat,
+    linear-gradient(to bottom, var(--accent-cyan) 1.5px, transparent 1.5px) 0 0 / 1.5px 16px no-repeat,
+    linear-gradient(to left, var(--accent-cyan) 1.5px, transparent 1.5px) 100% 0 / 16px 1.5px no-repeat,
+    linear-gradient(to bottom, var(--accent-cyan) 1.5px, transparent 1.5px) 100% 0 / 1.5px 16px no-repeat,
+    linear-gradient(to right, var(--border-strong) 1px, transparent 1px) 0 100% / 16px 1px no-repeat,
+    linear-gradient(to top, var(--border-strong) 1px, transparent 1px) 0 100% / 1px 16px no-repeat,
+    linear-gradient(to left, var(--border-strong) 1px, transparent 1px) 100% 100% / 16px 1px no-repeat,
+    linear-gradient(to top, var(--border-strong) 1px, transparent 1px) 100% 100% / 1px 16px no-repeat;
+  opacity: 0.55;
 }
 
 /* ==========================================================================
@@ -623,7 +933,7 @@ html[data-theme="daylight"] .spotlight-card::before {
 @keyframes fadeSlideIn {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -632,7 +942,7 @@ html[data-theme="daylight"] .spotlight-card::before {
 }
 
 .animate-page-enter {
-  animation: fadeSlideIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: fadeSlideIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes orbitSpin {
@@ -646,11 +956,11 @@ html[data-theme="daylight"] .spotlight-card::before {
 }
 
 .animate-orbit-slow {
-  animation: orbitSpin 4s linear infinite;
+  animation: orbitSpin 4.5s linear infinite;
 }
 
 .animate-orbit-reverse {
-  animation: orbitCounterSpin 6.5s linear infinite;
+  animation: orbitCounterSpin 7s linear infinite;
 }
 
 @keyframes shimmerSweep {
@@ -667,19 +977,19 @@ html[data-theme="daylight"] .spotlight-card::before {
    ========================================================================== */
 
 .katex {
-  font-size: 1.04em;
+  font-size: 1.09em;
   color: var(--text-primary);
 }
 
 .katex-display {
-  margin: 0.45rem 0;
+  margin: 0.55rem 0;
   overflow-x: visible;
   overflow-y: hidden;
-  padding: 0.22rem 0;
+  padding: 0.35rem 0.25rem;
 }
 
 .math-scroll-viewport .katex-display {
-  margin: 0.2rem 0;
+  margin: 0.25rem 0;
   width: max-content;
   min-width: 100%;
   overflow: visible !important;
@@ -690,38 +1000,38 @@ html[data-theme="daylight"] .spotlight-card::before {
 }
 
 .math-scrollbar::-webkit-scrollbar {
-  height: 8px;
+  height: 9px;
 }
 .math-scrollbar::-webkit-scrollbar-track {
-  background: rgba(120, 120, 130, 0.14);
+  background: rgba(120, 130, 150, 0.16);
   border-radius: 999px;
 }
 .math-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.42);
+  background: rgba(34, 211, 238, 0.45);
   border-radius: 999px;
 }
 .math-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.75);
+  background: rgba(34, 211, 238, 0.8);
 }
 
 html[data-theme="daylight"] .math-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(9, 9, 11, 0.35);
+  background: rgba(8, 145, 178, 0.42);
 }
 html[data-theme="daylight"] .math-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(9, 9, 11, 0.65);
+  background: rgba(8, 145, 178, 0.75);
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(161, 161, 170, 0.25);
+  background: rgba(161, 161, 178, 0.28);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(161, 161, 170, 0.48);
+  background: rgba(34, 211, 238, 0.5);
 }

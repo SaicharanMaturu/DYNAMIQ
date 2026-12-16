@@ -242,15 +242,15 @@ export function MathBlock({
       </div>
 
       {(isOverflowing || wrapped) && (
-        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-1.5 text-[11px]">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-800/70 pt-2 text-xs">
           {!wrapped ? (
-            <div className="inline-flex items-center gap-1.5 text-slate-400">
+            <div className="inline-flex items-center gap-2 text-slate-400">
               <button
                 type="button"
                 onClick={() => slideBy(-220)}
                 disabled={!canScrollLeft}
                 aria-label="Slide equation left"
-                className="inline-flex items-center justify-center rounded border border-slate-700/80 bg-slate-900 px-2 py-0.5 text-xs font-semibold text-cyan-300 hover:border-cyan-400/60 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed"
+                className="inline-flex items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-cyan-300 hover:border-cyan-400/60 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
               >
                 ‹ Slide Left
               </button>
@@ -259,16 +259,16 @@ export function MathBlock({
                 onClick={() => slideBy(220)}
                 disabled={!canScrollRight}
                 aria-label="Slide equation right"
-                className="inline-flex items-center justify-center rounded border border-slate-700/80 bg-slate-900 px-2 py-0.5 text-xs font-semibold text-cyan-300 hover:border-cyan-400/60 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed"
+                className="inline-flex items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-cyan-300 hover:border-cyan-400/60 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
               >
                 Slide Right ›
               </button>
-              <span className="hidden sm:inline text-[10px] text-slate-500">
+              <span className="hidden sm:inline text-xs text-slate-500">
                 or drag / wheel
               </span>
             </div>
           ) : (
-            <span className="text-[10px] text-emerald-300/90">Multi-line aligned view</span>
+            <span className="text-xs text-emerald-300/90 font-medium">Multi-line aligned view</span>
           )}
 
           {wrappedLatex && (
@@ -278,7 +278,7 @@ export function MathBlock({
                 setWrapped((w) => !w);
                 if (scrollRef.current) scrollRef.current.scrollLeft = 0;
               }}
-              className="inline-flex items-center rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-medium text-cyan-200 hover:bg-cyan-500/20"
+              className="inline-flex items-center rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 transition-colors"
             >
               {wrapped ? "Single Line" : "Wrap Equation"}
             </button>

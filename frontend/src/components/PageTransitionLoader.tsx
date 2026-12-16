@@ -74,71 +74,71 @@ export function PageTransitionLoader() {
             fading ? "opacity-0 scale-[1.025] pointer-events-none" : "opacity-100 scale-100"
           }`}
         >
-          {/* Ambient spotlight & hairline grid */}
+          {/* Ambient spotlight & hairline telemetry grid */}
           <div
             className="pointer-events-none absolute inset-0"
             style={{
               backgroundImage:
-                "radial-gradient(circle at center, rgba(255,255,255,0.09) 0%, transparent 56%), radial-gradient(circle at 1px 1px, rgba(255,255,255,0.05) 1px, transparent 0)",
-              backgroundSize: "100% 100%, 28px 28px",
+                "radial-gradient(ellipse 65% 55% at 50% 45%, rgba(34,211,238,0.13) 0%, rgba(167,139,250,0.06) 35%, transparent 68%), radial-gradient(circle at 1px 1px, rgba(255,255,255,0.06) 1px, transparent 0)",
+              backgroundSize: "100% 100%, 30px 30px",
             }}
           />
 
           {/* Corner instrumentation reticles */}
-          <div className="pointer-events-none absolute inset-6 sm:inset-10 hud-frame opacity-60" />
+          <div className="pointer-events-none absolute inset-6 sm:inset-12 hud-frame opacity-70" />
 
           {/* Precision Degree Reticle + Dual Counter-Rotating Gyroscope + Pendulum Mark */}
-          <div className="relative flex items-center justify-center mb-8 h-36 w-36">
+          <div className="relative flex items-center justify-center mb-10 h-44 w-44">
             <svg
               viewBox="0 0 140 140"
-              className="absolute inset-0 h-full w-full text-white/20 animate-orbit-slow"
+              className="absolute inset-0 h-full w-full text-cyan-300/35 animate-orbit-slow"
               fill="none"
             >
-              <circle cx="70" cy="70" r="64" stroke="currentColor" strokeWidth="1" strokeDasharray="3 5" />
-              <circle cx="70" cy="6" r="2.6" fill="#ffffff" />
-              <line x1="70" y1="0" x2="70" y2="10" stroke="rgba(255,255,255,0.6)" strokeWidth="1" />
-              <line x1="70" y1="130" x2="70" y2="140" stroke="rgba(255,255,255,0.6)" strokeWidth="1" />
-              <line x1="0" y1="70" x2="10" y2="70" stroke="rgba(255,255,255,0.6)" strokeWidth="1" />
-              <line x1="130" y1="70" x2="140" y2="70" stroke="rgba(255,255,255,0.6)" strokeWidth="1" />
+              <circle cx="70" cy="70" r="64" stroke="currentColor" strokeWidth="1" strokeDasharray="4 6" />
+              <circle cx="70" cy="6" r="3" fill="#22d3ee" />
+              <line x1="70" y1="0" x2="70" y2="11" stroke="rgba(255,255,255,0.7)" strokeWidth="1.2" />
+              <line x1="70" y1="129" x2="70" y2="140" stroke="rgba(255,255,255,0.7)" strokeWidth="1.2" />
+              <line x1="0" y1="70" x2="11" y2="70" stroke="rgba(255,255,255,0.7)" strokeWidth="1.2" />
+              <line x1="129" y1="70" x2="140" y2="70" stroke="rgba(255,255,255,0.7)" strokeWidth="1.2" />
             </svg>
 
-            <div className="absolute inset-5 rounded-full border border-white/15 animate-orbit-reverse">
-              <span className="block h-1.5 w-1.5 rounded-full bg-zinc-400 mx-auto -mt-0.5" />
+            <div className="absolute inset-6 rounded-full border border-violet-300/25 animate-orbit-reverse">
+              <span className="block h-2 w-2 rounded-full bg-violet-300 mx-auto -mt-1 shadow-[0_0_12px_#a78bfa]" />
             </div>
 
-            <div className="relative h-16 w-16 rounded-2xl border border-white/30 bg-white/[0.04] backdrop-blur-md flex items-center justify-center shadow-[0_0_40px_rgba(255,255,255,0.14)]">
-              <svg width="30" height="30" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-                <circle cx="14" cy="5.5" r="2" fill="#ffffff" />
-                <line x1="14" y1="5.5" x2="19.5" y2="14.5" stroke="rgba(255,255,255,0.85)" strokeWidth="1.5" />
-                <circle cx="19.5" cy="14.5" r="2.3" fill="#ffffff" />
-                <line x1="19.5" y1="14.5" x2="11" y2="22" stroke="rgba(255,255,255,0.65)" strokeWidth="1.4" />
-                <circle cx="11" cy="22" r="2.7" fill="#ffffff" />
+            <div className="relative h-20 w-20 rounded-2xl border border-cyan-300/45 bg-white/[0.05] backdrop-blur-xl flex items-center justify-center shadow-[0_0_55px_rgba(34,211,238,0.28)]">
+              <svg width="36" height="36" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                <circle cx="14" cy="5.5" r="2.2" fill="#22d3ee" />
+                <line x1="14" y1="5.5" x2="19.5" y2="14.5" stroke="rgba(255,255,255,0.9)" strokeWidth="1.6" />
+                <circle cx="19.5" cy="14.5" r="2.5" fill="#ffffff" />
+                <line x1="19.5" y1="14.5" x2="11" y2="22" stroke="rgba(167,139,250,0.85)" strokeWidth="1.5" />
+                <circle cx="11" cy="22" r="2.9" fill="#a78bfa" />
               </svg>
             </div>
           </div>
 
           {/* Architectural Brand Lockup */}
-          <div className="text-center space-y-2 relative">
-            <div className="font-mono text-[10px] tracking-[0.28em] text-zinc-500 uppercase">
-              V1.0 • PCAMD 2.0 • LAGRANGIAN AI
+          <div className="text-center space-y-3 relative px-4">
+            <div className="font-mono text-xs tracking-[0.28em] text-cyan-300/80 uppercase">
+              V2.0 • PCAMD 2.0 • LAGRANGIAN AI • UNIVERSAL VISION
             </div>
-            <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-[0.38em] text-white pl-[0.38em]">
+            <h1 className="hero-headline-gradient font-display text-4xl sm:text-6xl font-bold tracking-[0.34em] pl-[0.34em]">
               DYNAMIQ
             </h1>
-            <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-zinc-400">
-              From Mathematical Formulation to Discovery
+            <p className="font-mono text-xs sm:text-sm uppercase tracking-[0.22em] text-zinc-300">
+              From Mathematical Formulation to Physical Discovery
             </p>
           </div>
 
           {/* Live Engine Pill Sequence */}
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-2 px-4">
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-2.5 px-4">
             {BOOT_MODULES.map((mod, idx) => (
               <span
                 key={mod}
-                className={`rounded-full border px-2.5 py-0.5 font-mono text-[9px] tracking-widest transition-all duration-150 ${
+                className={`rounded-full border px-3.5 py-1 font-mono text-[11px] tracking-widest transition-all duration-150 ${
                   idx <= activeIdx
-                    ? "border-white/45 bg-white text-black font-semibold"
-                    : "border-white/10 bg-white/[0.02] text-zinc-600"
+                    ? "border-cyan-300/60 bg-white text-black font-bold shadow-[0_0_20px_rgba(34,211,238,0.4)]"
+                    : "border-white/15 bg-white/[0.03] text-zinc-500"
                 }`}
               >
                 {mod}
@@ -146,13 +146,13 @@ export function PageTransitionLoader() {
             ))}
           </div>
 
-          {/* Razor-thin sweep line */}
-          <div className="mt-6 w-60 h-[2px] rounded-full bg-zinc-900 overflow-hidden border border-white/10">
-            <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-white to-transparent animate-shimmer" />
+          {/* Luminous Horizon Sweep Bar */}
+          <div className="mt-7 w-72 h-[3px] rounded-full bg-zinc-900 overflow-hidden border border-white/15">
+            <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-cyan-300 to-transparent animate-shimmer" />
           </div>
 
-          <span className="mt-4 font-mono text-[9px] tracking-[0.2em] text-zinc-600 uppercase">
-            Click anywhere to enter
+          <span className="mt-5 font-mono text-[11px] tracking-[0.22em] text-zinc-500 uppercase">
+            Click anywhere to enter workspace
           </span>
         </div>
       )}

@@ -42,28 +42,28 @@ export function UnderstandingPanel({ understanding, onSelectCategory }: Understa
   const missing = understanding.missing_information || [];
 
   return (
-    <div className="sci-panel p-4 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Compass className="h-4 w-4 text-cyan-400" />
-          <h3 className="text-sm font-semibold text-white">Automatic Experiment Understanding Report</h3>
+    <div className="sci-panel p-5 sm:p-6 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Compass className="h-5 w-5 text-cyan-400" />
+          <h3 className="font-display text-base sm:text-lg font-bold text-white">Automatic Experiment Understanding Report</h3>
           {understanding.requires_manual_confirmation ? (
-            <span className="rounded-full border border-amber-500/40 bg-amber-950/40 px-2 py-0.5 text-[10px] font-mono text-amber-300">
+            <span className="sci-pill-warn font-mono">
               AMBIGUOUS — CONFIRMATION RECOMMENDED
             </span>
           ) : (
-            <span className="rounded-full border border-emerald-500/40 bg-emerald-950/30 px-2 py-0.5 text-[10px] font-mono text-emerald-300">
+            <span className="sci-pill-pass font-mono">
               HIGH HYPOTHESIS SEPARATION
             </span>
           )}
         </div>
-        <button onClick={() => setExpanded((v) => !v)} className="sci-btn-secondary text-xs py-1 px-2.5">
-          {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+        <button onClick={() => setExpanded((v) => !v)} className="sci-btn-secondary text-xs py-1.5 px-3">
+          {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           {expanded ? "Collapse" : "Expand Report"}
         </button>
       </div>
 
-      <p className="text-xs text-slate-300 leading-relaxed">{understanding.understanding_summary}</p>
+      <p className="text-sm text-slate-300 leading-relaxed">{understanding.understanding_summary}</p>
 
       {expanded && (
         <div className="space-y-4">
@@ -220,13 +220,13 @@ export function HierarchicalMathPanel({ hierMath }: { hierMath: any }) {
   ];
 
   return (
-    <div className="sci-panel p-4 space-y-3">
+    <div className="sci-panel p-5 sm:p-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Sigma className="h-4 w-4 text-violet-400" />
-          <h3 className="text-sm font-semibold text-white">Hierarchical Mathematical Formulation</h3>
+        <div className="flex items-center gap-2.5">
+          <Sigma className="h-5 w-5 text-violet-400" />
+          <h3 className="font-display text-base sm:text-lg font-bold text-white">Hierarchical Mathematical Formulation</h3>
         </div>
-        <span className="text-[11px] text-slate-400">{hierMath.distinction_note}</span>
+        <span className="text-xs text-slate-400">{hierMath.distinction_note}</span>
       </div>
 
       <div className="space-y-2">
@@ -472,15 +472,15 @@ export function DiscoveryCompetitionPanel({ physicsRes, analysis }: { physicsRes
 
       {/* Candidate Model Competition */}
       {comp.models?.length > 0 && (
-        <div className="sci-panel p-4 space-y-3">
+        <div className="sci-panel p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Award className="h-4 w-4 text-emerald-400" />
-              <h3 className="text-sm font-semibold text-white">Intelligent Physics Model Competition (70/30 Chronological Holdout)</h3>
+            <div className="flex items-center gap-2.5">
+              <Award className="h-5 w-5 text-emerald-400" />
+              <h3 className="font-display text-base sm:text-lg font-bold text-white">Intelligent Physics Model Competition (70/30 Chronological Holdout)</h3>
             </div>
-            <span className="text-[11px] text-slate-400">{comp.split_protocol}</span>
+            <span className="text-xs text-slate-400">{comp.split_protocol}</span>
           </div>
-          <p className="text-xs text-slate-300">{comp.summary}</p>
+          <p className="text-sm text-slate-300">{comp.summary}</p>
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead className="text-[10px] uppercase text-slate-400 border-b border-slate-800">
@@ -525,10 +525,10 @@ export function DiscoveryCompetitionPanel({ physicsRes, analysis }: { physicsRes
 
       {/* Theory vs Experiment vs AI Alignment */}
       {cmp3.available && (
-        <div className="sci-panel p-4 space-y-3">
+        <div className="sci-panel p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-white">Theory vs Experiment vs AI Equation Discovery</h3>
-            <span className="text-[11px] font-mono text-cyan-300">
+            <h3 className="font-display text-base sm:text-lg font-bold text-white">Theory vs Experiment vs AI Equation Discovery</h3>
+            <span className="text-xs font-mono text-cyan-300">
               Coordinate: {cmp3.coord_compared} | Holdout start: t = {Number(cmp3.holdout_split_time_s || 0).toFixed(2)}s
             </span>
           </div>
@@ -595,18 +595,18 @@ export function DiscoveryCompetitionPanel({ physicsRes, analysis }: { physicsRes
       )}
 
       {/* Independent Validation + 20-Section Report Export */}
-      <div className="sci-panel p-4 space-y-3">
+      <div className="sci-panel p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-emerald-400" />
-            <h3 className="text-sm font-semibold text-white">
+          <div className="flex items-center gap-2.5">
+            <ShieldCheck className="h-5 w-5 text-emerald-400" />
+            <h3 className="font-display text-base sm:text-lg font-bold text-white">
               Scientific Report & Exports {val?.overall_status ? `(Validation: ${String(val.overall_status).toUpperCase()})` : ""}
             </h3>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2.5">
             <button
               onClick={() => downloadFile(physicsRes.markdown_report || "", `dynamiq_${physicsRes.video_id}_report.md`, "text/markdown")}
-              className="sci-btn-secondary text-[11px] py-1 px-2.5"
+              className="sci-btn-secondary text-xs py-1.5 px-3"
             >
               <Download className="h-3 w-3" /> Markdown (.md)
             </button>

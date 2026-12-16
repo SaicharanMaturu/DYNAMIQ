@@ -188,45 +188,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         />
       )}
 
-      {/* Pitch-Black / Pure-White Monochrome Sidebar */}
+      {/* Obsidian / Daylight Architectural Sidebar */}
       <aside
         style={{
           backgroundColor: "var(--bg-surface)",
           borderColor: "var(--border-subtle)",
         }}
-        className={`fixed inset-y-0 left-0 z-40 w-[252px] border-r backdrop-blur-xl flex flex-col transition-transform duration-200 ease-out lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 w-[276px] border-r backdrop-blur-2xl flex flex-col transition-transform duration-200 ease-out lg:static lg:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         <div
           style={{ borderColor: "var(--border-subtle)" }}
-          className="flex items-center justify-between px-5 py-4 border-b"
+          className="flex items-center justify-between px-5 py-5 border-b"
         >
-          <Link href="/" className="flex items-center gap-3 group">
+          <Link href="/" className="flex items-center gap-3.5 group">
             <div
               style={{
                 backgroundColor: "var(--btn-primary-bg)",
                 color: "var(--btn-primary-fg)",
               }}
-              className="h-9 w-9 rounded-xl flex items-center justify-center transition-transform duration-200 group-hover:scale-105 shadow-sm"
+              className="h-10 w-10 rounded-xl flex items-center justify-center transition-all duration-200 group-hover:scale-105 shadow-[0_0_24px_-6px_rgba(34,211,238,0.45)]"
             >
-              <Atom className="h-4.5 w-4.5" />
+              <Atom className="h-5 w-5" />
             </div>
             <div>
               <div
                 style={{ color: "var(--text-primary)" }}
-                className="font-display text-sm font-semibold tracking-wider"
+                className="font-display text-base font-bold tracking-[0.16em]"
               >
                 DYNAMIQ
               </div>
-              <div style={{ color: "var(--text-muted)" }} className="text-[10px] font-medium tracking-wide">
+              <div style={{ color: "var(--text-muted)" }} className="text-xs font-mono tracking-wider uppercase">
                 Physics &amp; AI Lab
               </div>
             </div>
           </Link>
           <button
             onClick={() => setMobileOpen(false)}
-            className="lg:hidden rounded-lg p-1.5 hover:opacity-80 transition-opacity"
+            className="lg:hidden rounded-lg p-2 hover:opacity-80 transition-opacity"
             style={{ color: "var(--text-muted)" }}
             aria-label="Close menu"
           >
@@ -234,16 +234,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3.5 py-5 space-y-6">
+        <nav className="flex-1 overflow-y-auto px-4 py-6 space-y-6">
           {NAV_GROUPS.map((group) => (
             <div key={group.label}>
               <div
                 style={{ color: "var(--text-muted)" }}
-                className="px-3 mb-2 text-[10px] font-semibold uppercase tracking-[0.14em]"
+                className="px-3.5 mb-2.5 text-[11px] font-mono font-bold uppercase tracking-[0.16em]"
               >
                 {group.label}
               </div>
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   const active = pathname === item.href;
@@ -260,14 +260,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             }
                           : { color: "var(--text-muted)" }
                       }
-                      className={`flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-all duration-150 ${
+                      className={`flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-[13.5px] font-medium transition-all duration-150 ${
                         active
-                          ? "shadow-sm font-semibold"
+                          ? "shadow-[0_8px_24px_-8px_rgba(34,211,238,0.4)] font-semibold"
                           : "hover:bg-white/[0.06] hover:text-[var(--text-primary)]"
                       }`}
                     >
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <span className="truncate">{item.title}</span>
+                      <span className="flex items-center gap-3 min-w-0">
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{item.title}</span>
+                      </span>
+                      {active && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 shrink-0" />
+                      )}
                     </Link>
                   );
                 })}
@@ -281,18 +286,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             borderColor: "var(--border-subtle)",
             backgroundColor: "var(--bg-canvas)",
           }}
-          className="border-t p-4 text-[11px] space-y-2"
+          className="border-t p-4 text-xs space-y-2.5"
         >
           <div className="flex items-center justify-between">
             <span style={{ color: "var(--text-muted)" }}>Engine Backend</span>
             <span
-              className={`inline-flex items-center gap-1.5 font-mono text-[10px] ${
+              className={`inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold ${
                 health?.status === "ok" ? "text-emerald-400" : "text-amber-400"
               }`}
             >
               <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  health?.status === "ok" ? "bg-emerald-400" : "bg-amber-400 animate-pulse"
+                className={`h-2 w-2 rounded-full ${
+                  health?.status === "ok" ? "bg-emerald-400 shadow-[0_0_8px_#34d399]" : "bg-amber-400 animate-pulse"
                 }`}
               />
               {health?.status === "ok" ? "ONLINE" : "CONNECTING"}
@@ -302,7 +307,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span style={{ color: "var(--text-muted)" }}>Gemini Assistant</span>
             <span
               style={{ color: "var(--text-primary)" }}
-              className="font-mono text-[10px] font-semibold"
+              className="font-mono text-[11px] font-semibold"
             >
               {health?.gemini_configured ? "ACTIVE" : "FALLBACK"}
             </span>
@@ -314,9 +319,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               borderColor: "var(--border-subtle)",
               color: "var(--text-muted)",
             }}
-            className="mt-1 w-full rounded-lg border px-2.5 py-1.5 text-[10px] font-mono uppercase tracking-wider flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity"
+            className="mt-1 w-full rounded-xl border px-3 py-2 text-[11px] font-mono uppercase tracking-wider flex items-center justify-center gap-2 hover:border-cyan-400/50 hover:text-[var(--text-primary)] transition-all"
           >
-            <RotateCcw className="h-3 w-3" />
+            <RotateCcw className="h-3.5 w-3.5" />
             Replay Intro
           </button>
         </div>
@@ -328,36 +333,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           style={{
             borderColor: "var(--border-subtle)",
             backgroundColor:
-              theme === "daylight" ? "rgba(255, 255, 255, 0.85)" : "rgba(0, 0, 0, 0.82)",
+              theme === "daylight" ? "rgba(255, 255, 255, 0.88)" : "rgba(0, 0, 0, 0.84)",
           }}
-          className="sticky top-0 z-30 border-b backdrop-blur-xl px-5 lg:px-8 py-3.5 flex items-center justify-between gap-4"
+          className="sticky top-0 z-30 border-b backdrop-blur-2xl px-6 lg:px-10 py-4 flex items-center justify-between gap-4"
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3.5 min-w-0">
             <button
               onClick={() => setMobileOpen(true)}
               style={{ borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
-              className="lg:hidden rounded-lg p-1.5 border transition-opacity hover:opacity-80"
+              className="lg:hidden rounded-xl p-2 border transition-opacity hover:opacity-80"
               aria-label="Open menu"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <div className="flex items-center gap-2.5 text-xs min-w-0">
+            <div className="flex items-center gap-3 text-sm min-w-0">
               <span
                 style={{ color: "var(--text-primary)" }}
-                className="font-display font-semibold whitespace-nowrap hidden sm:inline"
+                className="font-display text-base font-bold whitespace-nowrap hidden sm:inline"
               >
                 {currentNav?.title || "DYNAMIQ Laboratory"}
               </span>
               <span style={{ color: "var(--text-muted)" }} className="hidden 2xl:inline">
                 •
               </span>
-              <span style={{ color: "var(--text-muted)" }} className="hidden 2xl:inline whitespace-nowrap">
+              <span style={{ color: "var(--text-muted)" }} className="hidden 2xl:inline whitespace-nowrap text-xs font-mono uppercase tracking-wider">
                 Computational Mechanics &amp; Physical Law Discovery
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => {
@@ -366,11 +371,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 setCmdOpen(true);
               }}
               title="Open Quick Command Palette (Ctrl+K)"
-              className="sci-btn-secondary py-1.5 px-3 text-xs hidden md:inline-flex"
+              className="sci-btn-secondary py-2 px-3.5 text-xs hidden md:inline-flex"
             >
               <Search className="h-3.5 w-3.5" />
               <span>Quick Jump</span>
-              <kbd className="ml-1 rounded border border-white/15 px-1.5 py-0.5 font-mono text-[9px] opacity-75">
+              <kbd className="ml-1 rounded border border-white/15 px-1.5 py-0.5 font-mono text-[10px] opacity-80">
                 Ctrl K
               </kbd>
             </button>
@@ -378,32 +383,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={toggleTheme}
               title={theme === "obsidian" ? "Switch to Pure White theme" : "Switch to Full Black theme"}
-              className="sci-btn-secondary py-1.5 px-3 text-xs"
+              className="sci-btn-secondary py-2 px-3.5 text-xs"
             >
               {theme === "obsidian" ? (
                 <>
-                  <Sun className="h-3.5 w-3.5" />
+                  <Sun className="h-3.5 w-3.5 text-amber-300" />
                   <span className="hidden sm:inline">White</span>
                 </>
               ) : (
                 <>
-                  <Moon className="h-3.5 w-3.5" />
+                  <Moon className="h-3.5 w-3.5 text-cyan-700" />
                   <span className="hidden sm:inline">Black</span>
                 </>
               )}
             </button>
-            <Link href="/vision" className="sci-btn-secondary py-1.5 px-3 text-xs hidden sm:inline-flex">
-              <Video className="h-3.5 w-3.5" />
+            <Link href="/vision" className="sci-btn-secondary py-2 px-3.5 text-xs hidden sm:inline-flex">
+              <Video className="h-3.5 w-3.5 text-cyan-400" />
               Video Lab
             </Link>
-            <Link href="/experiments" className="sci-btn-primary py-1.5 px-3.5 text-xs">
+            <Link href="/experiments" className="sci-btn-primary py-2 px-4 text-xs">
               <Activity className="h-3.5 w-3.5" />
               Run Full Workflow
             </Link>
           </div>
         </header>
 
-        <main className="flex-1 p-5 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-6 sm:p-8 lg:p-10 max-w-[1620px] w-full mx-auto">
           <div key={pathname} className="animate-page-enter">
             {children}
           </div>

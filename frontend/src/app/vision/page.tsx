@@ -677,33 +677,29 @@ export default function VideoToPhysicsLabPage() {
   return (
     <div className="space-y-5">
       {/* Header & Workspace Mode Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-1">
         <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2">
-            <Camera className="h-5 w-5 text-cyan-400" />
+          <h1 className="hero-headline-gradient font-display text-2xl sm:text-3xl font-bold flex items-center gap-3 tracking-tight">
+            <Camera className="h-6 w-6 text-cyan-400 shrink-0" />
             DYNAMIQ 2.0 — Intelligent Video-to-Physics Laboratory
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Automatic experiment understanding, color-independent multi-object tracking, 4-point homography calibration, model competition & live camera capture.
+          <p className="text-sm text-slate-400 mt-1.5 max-w-4xl">
+            Automatic experiment understanding, color-independent multi-object tracking, 4-point homography calibration, model competition &amp; live camera capture.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950/70 p-0.5 text-xs">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="sci-segment">
             <button
               onClick={() => setWorkspaceMode("video")}
-              className={`px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 ${
-                workspaceMode === "video" ? "bg-cyan-500/20 text-cyan-200 border border-cyan-500/40" : "text-slate-400 hover:text-white"
-              }`}
+              className={`sci-segment-btn ${workspaceMode === "video" ? "sci-segment-btn-active" : ""}`}
             >
-              <Film className="h-3.5 w-3.5" /> Video Experiment Lab
+              <Film className="h-4 w-4" /> Video Experiment Lab
             </button>
             <button
               onClick={() => setWorkspaceMode("live")}
-              className={`px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 ${
-                workspaceMode === "live" ? "bg-emerald-500/20 text-emerald-200 border border-emerald-500/40" : "text-slate-400 hover:text-white"
-              }`}
+              className={`sci-segment-btn ${workspaceMode === "live" ? "sci-segment-btn-active" : ""}`}
             >
-              <Camera className="h-3.5 w-3.5" /> Live Camera Physics Mode
+              <Camera className="h-4 w-4" /> Live Camera Physics Mode
             </button>
           </div>
           {analysis && workspaceMode === "video" && (
@@ -784,7 +780,7 @@ export default function VideoToPhysicsLabPage() {
                   ["bouncing_ball", "Demo: Bouncing Ball"],
                   ["collision", "Demo: 2-Disc Collision"],
                 ].map(([sc, label]) => (
-                  <button key={sc} onClick={() => loadSample(sc)} disabled={loading} className="sci-btn-secondary text-[11px] py-1 px-2.5">
+                  <button key={sc} onClick={() => loadSample(sc)} disabled={loading} className="sci-btn-secondary text-xs py-1.5 px-3">
                     {label}
                   </button>
                 ))}
@@ -792,7 +788,7 @@ export default function VideoToPhysicsLabPage() {
             </div>
 
             {/* 6 Internal Workflow Stage Pills */}
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-800/80 pt-3 text-[11px]">
+            <div className="flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-3.5 text-xs">
               {[
                 [1, "1. Experiment Understanding"],
                 [2, "2. Universal Tracking"],
@@ -804,10 +800,10 @@ export default function VideoToPhysicsLabPage() {
                 <button
                   key={stNum}
                   onClick={() => setActiveStage(Number(stNum))}
-                  className={`px-2.5 py-1 rounded-full border transition ${
+                  className={`px-3.5 py-1.5 rounded-full border transition font-medium ${
                     activeStage === stNum
-                      ? "bg-cyan-500/20 border-cyan-500/50 text-cyan-200 font-semibold"
-                      : "border-slate-800 text-slate-400 hover:text-white"
+                      ? "bg-cyan-500/20 border-cyan-500/50 text-cyan-200 font-semibold shadow-[0_0_16px_-4px_rgba(34,211,238,0.35)]"
+                      : "border-slate-800 text-slate-400 hover:text-white hover:border-slate-700"
                   }`}
                 >
                   {stLbl}
@@ -827,19 +823,17 @@ export default function VideoToPhysicsLabPage() {
               )}
 
               {/* Core Interactive Stage: Video Player + Synchronized Plots + Controls */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 {/* Left: Video Frame Player + Interactive Overlay Tools */}
-                <div className="lg:col-span-6 sci-panel p-4 space-y-3">
+                <div className="lg:col-span-6 sci-panel p-5 sm:p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-white">
-                      Tracked Video & Calibration Viewport{" "}
-                      <span className="font-mono text-[10px] text-cyan-300">
+                    <span className="font-display text-sm font-bold text-white">
+                      Tracked Video &amp; Calibration Viewport{" "}
+                      <span className="font-mono text-xs text-cyan-300 font-normal">
                         ({vidW}x{vidH} @ {Number(analysis.video_metadata?.fps_used || 30).toFixed(1)}fps)
                       </span>
                     </span>
-                    <span className={`rounded px-2 py-0.5 text-[10px] font-mono ${
-                      metricOk ? "bg-emerald-950/60 text-emerald-300 border border-emerald-500/40" : "bg-amber-950/60 text-amber-300 border border-amber-500/40"
-                    }`}>
+                    <span className={metricOk ? "sci-pill-pass" : "sci-pill-warn"}>
                       {metricOk ? `CALIBRATED (${analysis.video_metadata?.calibration_source})` : "UNCALIBRATED (PIXELS ONLY)"}
                     </span>
                   </div>
@@ -973,43 +967,43 @@ export default function VideoToPhysicsLabPage() {
                   </div>
 
                   {/* Tracking Evaluation Metrics Row */}
-                  <div className="grid grid-cols-4 gap-2 text-[11px] pt-1">
-                    <div className="sci-subsurface p-2">
-                      <div className="text-[10px] text-slate-400">Continuity</div>
-                      <div className="font-mono text-white">{Number(trkEval.continuity_pct ?? 100).toFixed(1)}%</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+                    <div className="sci-metric">
+                      <div className="sci-metric-label">Continuity</div>
+                      <div className="sci-metric-value text-lg">{Number(trkEval.continuity_pct ?? 100).toFixed(1)}%</div>
                     </div>
-                    <div className="sci-subsurface p-2">
-                      <div className="text-[10px] text-slate-400">Recoveries</div>
-                      <div className="font-mono text-white">{trkEval.recovery_events ?? 0}</div>
+                    <div className="sci-metric">
+                      <div className="sci-metric-label">Recoveries</div>
+                      <div className="sci-metric-value text-lg">{trkEval.recovery_events ?? 0}</div>
                     </div>
-                    <div className="sci-subsurface p-2">
-                      <div className="text-[10px] text-slate-400">Outlier Jumps</div>
-                      <div className="font-mono text-white">{trkEval.outlier_jump_count ?? 0}</div>
+                    <div className="sci-metric">
+                      <div className="sci-metric-label">Outlier Jumps</div>
+                      <div className="sci-metric-value text-lg">{trkEval.outlier_jump_count ?? 0}</div>
                     </div>
-                    <div className="sci-subsurface p-2">
-                      <div className="text-[10px] text-slate-400">Track Speed</div>
-                      <div className="font-mono text-white">{Number(trkEval.processing_fps ?? 0).toFixed(1)} fps</div>
+                    <div className="sci-metric">
+                      <div className="sci-metric-label">Track Speed</div>
+                      <div className="sci-metric-value text-lg">{Number(trkEval.processing_fps ?? 0).toFixed(1)} fps</div>
                     </div>
                   </div>
                 </div>
 
                 {/* Right: Synchronized Kinematics Plots (Click any point to jump frame!) */}
-                <div className="lg:col-span-6 sci-panel p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
-                    <div className="flex flex-wrap gap-1.5 text-xs">
+                <div className="lg:col-span-6 sci-panel p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                    <div className="sci-segment">
                       {(["trajectory", "position", "velocity", "acceleration"] as const).map((tab) => (
                         <button
                           key={tab}
                           onClick={() => setChartTab(tab)}
-                          className={`px-2.5 py-1 rounded capitalize ${
-                            chartTab === tab ? "bg-cyan-500/20 text-cyan-200 border border-cyan-500/40" : "text-slate-400 hover:text-white"
+                          className={`sci-segment-btn capitalize ${
+                            chartTab === tab ? "sci-segment-btn-active" : ""
                           }`}
                         >
                           {tab}
                         </button>
                       ))}
                     </div>
-                    <span className="text-[10px] text-slate-400">Click any chart point to jump to video frame</span>
+                    <span className="text-xs text-slate-400">Click any chart point to jump to video frame</span>
                   </div>
 
                   {traj?.time?.length ? (
