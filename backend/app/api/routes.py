@@ -69,6 +69,7 @@ from app.engines.vision import (
     CAMERA_LIMITATIONS,
     analyze_motion_video,
     assemble_frames_to_mp4,
+    extract_compact_playback_frames,
     generate_sample_motion_video,
     inspect_video_metadata,
     render_video_frame_png,
@@ -1347,7 +1348,11 @@ async def api_vision_upload(
             "roi": list(roi_parsed) if roi_parsed else None,
             "manual_points": {str(k): list(v) for k, v in (manual_parsed or {}).items()},
         }
-        return _save_vision_bundle(video_id, dest, cfg, analysis, is_sample=False)
+        out = _save_vision_bundle(video_id, dest, cfg, analysis, is_sample=False)
+        out["client_frames_b64"] = extract_compact_playback_frames(
+            dest, out.get("trajectory", {}).get("frame_indices", [])
+        )
+        return out
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Video analysis failed: {exc}") from exc
 
@@ -1415,7 +1420,11 @@ def api_vision_analyze_frames(req: VisionFramesAnalyzeRequest) -> dict[str, Any]
             "roi": list(roi_parsed) if roi_parsed else None,
             "manual_points": {str(k): list(v) for k, v in (manual_parsed or {}).items()},
         }
-        return _save_vision_bundle(video_id, dest, cfg, analysis, is_sample=False)
+        out = _save_vision_bundle(video_id, dest, cfg, analysis, is_sample=False)
+        out["client_frames_b64"] = extract_compact_playback_frames(
+            dest, out.get("trajectory", {}).get("frame_indices", [])
+        )
+        return out
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Frame sequence analysis failed: {exc}") from exc
 

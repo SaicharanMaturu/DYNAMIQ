@@ -149,6 +149,36 @@ def _encode_frame_png_base64(frame: np.ndarray, max_width: int = 520) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
 
 
+def extract_compact_playback_frames(
+    video_path: Path,
+    frame_indices: list[int],
+    max_width: int = 480,
+    max_total_bytes: int = 1_500_000,
+) -> dict[str, str]:
+    """Return lightweight JPEG data URLs keyed by frame index so client playback has 0 404s."""
+    out: dict[str, str] = {}
+    if not frame_indices:
+        return out
+    total_len = 0
+    for f_idx in frame_indices[:_MAX_CACHED_FRAMES_PER_VIDEO]:
+        frm = _get_cached_frame(video_path, int(f_idx))
+        if frm is None:
+            continue
+        h, w = frm.shape[:2]
+        if w > max_width:
+            scale = max_width / float(w)
+            frm = cv2.resize(frm, (max_width, max(1, int(round(h * scale)))))
+        ok, buf = cv2.imencode(".jpg", frm, [int(cv2.IMWRITE_JPEG_QUALITY), 68])
+        if not ok:
+            continue
+        data_url = "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
+        if total_len + len(data_url) > max_total_bytes:
+            break
+        out[str(int(f_idx))] = data_url
+        total_len += len(data_url)
+    return out
+
+
 def inspect_video_metadata(video_path: Path, sample_frames: int = 8) -> dict[str, Any]:
     """Inspect uploaded or sample video stream properties, timestamps, and visual quality."""
     if not video_path.exists():

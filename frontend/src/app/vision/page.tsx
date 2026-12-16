@@ -74,6 +74,23 @@ export default function VideoToPhysicsLabPage() {
     return { lo: [5, 100, 100], hi: [30, 255, 255] };
   };
 
+  const warmFrameCacheFromMap = async (vid: string, framesMap: Record<string, string>) => {
+    await Promise.all(
+      Object.entries(framesMap).map(
+        ([idxStr, src]) =>
+          new Promise<void>((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+              frameCacheRef.current.set(`${vid}:${idxStr}`, img);
+              resolve();
+            };
+            img.onerror = () => resolve();
+            img.src = src;
+          })
+      )
+    );
+  };
+
   const warmFrameCacheFromDataUrls = async (vid: string, framesB64: string[]) => {
     await Promise.all(
       framesB64.map(
@@ -329,11 +346,15 @@ export default function VideoToPhysicsLabPage() {
         );
       }
 
-      // Warm browser playback cache locally too so stateless containers never 404 frames
-      const localFrames = await extractVideoFramesInBrowser(file);
-      if (localFrames && localFrames.framesB64.length >= 5 && res?.video_id) {
-        uploadedFramesRef.current = localFrames;
-        await warmFrameCacheFromDataUrls(res.video_id, localFrames.framesB64);
+      // Hydrate browser playback cache directly from returned JPEGs (zero 404s across containers)
+      if (res?.client_frames_b64 && res?.video_id) {
+        await warmFrameCacheFromMap(res.video_id, res.client_frames_b64);
+      } else {
+        const localFrames = await extractVideoFramesInBrowser(file);
+        if (localFrames && localFrames.framesB64.length >= 5 && res?.video_id) {
+          uploadedFramesRef.current = localFrames;
+          await warmFrameCacheFromDataUrls(res.video_id, localFrames.framesB64);
+        }
       }
       setAnalysis(res);
       setVideoId(res.video_id);
@@ -397,13 +418,17 @@ export default function VideoToPhysicsLabPage() {
         method: "POST",
         body: JSON.stringify(payload),
       });
+      if (res?.client_frames_b64) {
+        await warmFrameCacheFromMap(videoId, res.client_frames_b64);
+      }
       setAnalysis(res);
       setIsCalibrated(Boolean(res.video_metadata?.is_calibrated));
       if (res.video_metadata?.pixels_per_meter) {
         setPpmInput(String(Number(res.video_metadata.pixels_per_meter).toFixed(2)));
       }
     } catch (e: any) {
-      if (uploadedFramesRef.current && String(e?.message || "").includes("not found")) {
+      const missingOnContainer = String(e?.message || "").includes("not found");
+      if (missingOnContainer && uploadedFramesRef.current) {
         try {
           const packed = uploadedFramesRef.current;
           const res = await apiRequest("/api/vision/analyze-frames", {
@@ -416,6 +441,60 @@ export default function VideoToPhysicsLabPage() {
             }),
           });
           await warmFrameCacheFromDataUrls(res.video_id, packed.framesB64);
+          setAnalysis(res);
+          setVideoId(res.video_id);
+          setIsCalibrated(Boolean(res.video_metadata?.is_calibrated));
+          if (res.video_metadata?.pixels_per_meter) {
+            setPpmInput(String(Number(res.video_metadata.pixels_per_meter).toFixed(2)));
+          }
+          return;
+        } catch (innerErr: any) {
+          setError(innerErr.message);
+          return;
+        }
+      }
+      if (missingOnContainer && uploadedFileRef.current && uploadedFileRef.current.size <= 4.0 * 1024 * 1024) {
+        try {
+          const f = uploadedFileRef.current;
+          const fd = new FormData();
+          fd.append("file", f);
+          fd.append("tracker_method", payload.tracker_method);
+          fd.append("motion_model", payload.motion_model);
+          fd.append("origin_mode", payload.origin_mode);
+          fd.append("is_calibrated", String(payload.is_calibrated));
+          if (payload.pixels_per_meter !== null && payload.pixels_per_meter !== undefined) {
+            fd.append("pixels_per_meter", String(payload.pixels_per_meter));
+          }
+          if (payload.calib_point1 && payload.calib_point2) {
+            fd.append("calib_p1_x", String(payload.calib_point1[0]));
+            fd.append("calib_p1_y", String(payload.calib_point1[1]));
+            fd.append("calib_p2_x", String(payload.calib_point2[0]));
+            fd.append("calib_p2_y", String(payload.calib_point2[1]));
+          }
+          if (payload.calib_length_m !== null && payload.calib_length_m !== undefined) {
+            fd.append("calib_length_m", String(payload.calib_length_m));
+          }
+          fd.append("camera_tilt_deg", String(payload.camera_tilt_deg));
+          fd.append("use_kalman", String(payload.use_kalman));
+          fd.append("hsv_h_min", String(payload.hsv_lower[0]));
+          fd.append("hsv_s_min", String(payload.hsv_lower[1]));
+          fd.append("hsv_v_min", String(payload.hsv_lower[2]));
+          fd.append("hsv_h_max", String(payload.hsv_upper[0]));
+          fd.append("hsv_s_max", String(payload.hsv_upper[1]));
+          fd.append("hsv_v_max", String(payload.hsv_upper[2]));
+          if (payload.roi) fd.append("roi_json", JSON.stringify(payload.roi));
+          if (payload.manual_points && Object.keys(payload.manual_points).length > 0) {
+            fd.append("manual_points_json", JSON.stringify(payload.manual_points));
+          }
+          const resp = await fetch(`${API_BASE_URL}/api/vision/upload`, { method: "POST", body: fd });
+          if (!resp.ok) {
+            const errBody = await resp.json().catch(() => ({}));
+            throw new Error(errBody.detail || `Re-analysis upload failed (${resp.status})`);
+          }
+          const res = await resp.json();
+          if (res?.client_frames_b64 && res?.video_id) {
+            await warmFrameCacheFromMap(res.video_id, res.client_frames_b64);
+          }
           setAnalysis(res);
           setVideoId(res.video_id);
           setIsCalibrated(Boolean(res.video_metadata?.is_calibrated));
