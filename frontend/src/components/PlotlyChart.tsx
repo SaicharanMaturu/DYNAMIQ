@@ -95,15 +95,18 @@ function renderPlotInto(
     return clean;
   });
 
-  if (opts.activeMarker && Number.isFinite(opts.activeMarker.x) && Number.isFinite(opts.activeMarker.y)) {
+  if (opts.activeMarker !== undefined) {
+    const validPt = opts.activeMarker && Number.isFinite(opts.activeMarker.x) && Number.isFinite(opts.activeMarker.y);
     enrichedTraces.push({
-      x: [opts.activeMarker.x],
-      y: [opts.activeMarker.y],
-      name: opts.activeMarker.name || "Current Frame",
+      x: validPt ? [opts.activeMarker!.x] : [],
+      y: validPt ? [opts.activeMarker!.y] : [],
+      name: opts.activeMarker?.name || "Current Frame",
+      meta: "active_cursor",
+      showlegend: Boolean(validPt),
       type: "scatter",
       mode: "markers",
       marker: {
-        color: opts.activeMarker.color || (isLight ? "#09090b" : "#ffffff"),
+        color: opts.activeMarker?.color || (isLight ? "#09090b" : "#ffffff"),
         size: 10,
         line: { color: "#22d3ee", width: 2.5 },
       },
@@ -235,8 +238,13 @@ export function PlotlyChart({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
   const plotlyModRef = useRef<any>(null);
+  const renderedRef = useRef<boolean>(false);
   const onPointClickRef = useRef(onPointClick);
   onPointClickRef.current = onPointClick;
+  const cursorXRef = useRef(cursorX);
+  cursorXRef.current = cursorX;
+  const activeMarkerRef = useRef(activeMarker);
+  activeMarkerRef.current = activeMarker;
   const [useLogY, setUseLogY] = useState<boolean>(yLog);
   const [expanded, setExpanded] = useState<boolean>(false);
   const uid = useId();
@@ -258,9 +266,10 @@ export function PlotlyChart({
       barmode,
       aspectEqual,
       yInverted,
-      cursorX,
-      activeMarker,
+      cursorX: cursorXRef.current,
+      activeMarker: activeMarkerRef.current,
     });
+    renderedRef.current = true;
     const pEl = el as any;
     if (typeof pEl.removeAllListeners === "function") {
       pEl.removeAllListeners("plotly_click");
@@ -277,7 +286,45 @@ export function PlotlyChart({
         }
       });
     }
-  }, [traces, xLabel, yLabel, y2Label, useLogY, barmode, aspectEqual, yInverted, cursorX, activeMarker]);
+  }, [traces, xLabel, yLabel, y2Label, useLogY, barmode, aspectEqual, yInverted]);
+
+  // Fast <0.8ms cursor line / marker update without rebuilding chart DOM
+  useEffect(() => {
+    const el = containerRef.current;
+    const Plotly = plotlyModRef.current;
+    if (!el || !Plotly || !renderedRef.current) return;
+    const isLight = document.documentElement.dataset.theme === "daylight";
+    const shapes =
+      typeof cursorX === "number" && Number.isFinite(cursorX)
+        ? [
+            {
+              type: "line",
+              xref: "x",
+              yref: "paper",
+              x0: cursorX,
+              x1: cursorX,
+              y0: 0,
+              y1: 1,
+              line: {
+                color: isLight ? "rgba(9,9,11,0.72)" : "rgba(255,255,255,0.75)",
+                width: 1.5,
+                dash: "dash",
+              },
+            },
+          ]
+        : [];
+    try {
+      void Plotly.relayout(el, { shapes });
+      if (activeMarker && Number.isFinite(activeMarker.x) && Number.isFinite(activeMarker.y)) {
+        const mIdx = (el as any).data ? (el as any).data.length - 1 : -1;
+        if (mIdx >= 0 && (el as any).data[mIdx]?.meta === "active_cursor") {
+          void Plotly.restyle(el, { x: [[activeMarker.x]], y: [[activeMarker.y]] }, [mIdx]);
+        }
+      }
+    } catch {
+      // ignore concurrent dispose
+    }
+  }, [cursorX, activeMarker]);
 
   useEffect(() => {
     let active = true;

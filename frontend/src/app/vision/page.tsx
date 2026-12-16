@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   Camera,
@@ -49,7 +49,7 @@ const WORLD_UNIT_SQUARE = [
   [0, 0],
 ];
 
-async function extractBrowserFrames(file: File, maxFrames = 90): Promise<{ frames_b64: string[]; fps: number }> {
+async function extractBrowserFrames(file: File, maxFrames = 85): Promise<{ frames_b64: string[]; fps: number }> {
   const url = URL.createObjectURL(file);
   try {
     const vid = document.createElement("video");
@@ -62,16 +62,17 @@ async function extractBrowserFrames(file: File, maxFrames = 90): Promise<{ frame
       vid.onerror = () => reject(new Error("Browser could not decode this video format; try MP4 (H.264) or WebM."));
     });
     const dur = Math.max(0.2, Math.min(vid.duration || 3.0, 12.0));
-    const count = Math.min(maxFrames, Math.max(12, Math.round(dur * 24)));
+    const count = Math.min(maxFrames, Math.max(12, Math.round(dur * 20)));
     const fps = count / dur;
-    const scale = Math.min(1, 520 / Math.max(vid.videoWidth || 520, 1));
-    const cw = Math.max(160, Math.round((vid.videoWidth || 480) * scale));
-    const ch = Math.max(120, Math.round((vid.videoHeight || 360) * scale));
+    const scale = Math.min(1, 380 / Math.max(vid.videoWidth || 380, 1));
+    const cw = Math.max(160, Math.round((vid.videoWidth || 380) * scale));
+    const ch = Math.max(120, Math.round((vid.videoHeight || 285) * scale));
     const canvas = document.createElement("canvas");
     canvas.width = cw;
     canvas.height = ch;
     const ctx = canvas.getContext("2d");
     const out: string[] = [];
+    let totalBytes = 0;
     for (let i = 0; i < count; i++) {
       const targetT = Math.min(dur - 0.01, (i / Math.max(1, count - 1)) * dur);
       vid.currentTime = targetT;
@@ -80,10 +81,13 @@ async function extractBrowserFrames(file: File, maxFrames = 90): Promise<{ frame
       });
       if (ctx) {
         ctx.drawImage(vid, 0, 0, cw, ch);
-        out.push(canvas.toDataURL("image/jpeg", 0.72));
+        const frameStr = canvas.toDataURL("image/jpeg", 0.58);
+        if (totalBytes + frameStr.length > 3_100_000) break;
+        totalBytes += frameStr.length;
+        out.push(frameStr);
       }
     }
-    return { frames_b64: out, fps };
+    return { frames_b64: out, fps: out.length / dur };
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -596,10 +600,64 @@ export default function VideoToPhysicsLabPage() {
   const unitVel = metricOk ? "m/s" : "px/s";
   const unitAcc = metricOk ? "m/s^2" : "px/s^2";
 
-  const curTrajX = traj?.[posXKey]?.[Math.min(framePosIdx, Math.max(0, totalTrackedFrames - 1))];
-  const curTrajY = traj?.[posYKey]?.[Math.min(framePosIdx, Math.max(0, totalTrackedFrames - 1))];
+  const curTrajX = traj?.[posXKey]?.[safePosIdx];
+  const curTrajY = traj?.[posYKey]?.[safePosIdx];
   const trkEval = analysis?.tracking_evaluation || {};
   const est = analysis?.parameter_inference?.estimated || {};
+
+  // Memoize Plotly traces cleanly so 30fps video playback never triggers full Plotly re-renders
+  const plotTraces = useMemo(() => {
+    if (!traj?.time?.length) return [];
+    if (chartTab === "trajectory") {
+      return [
+        { x: traj[posXKey], y: traj[posYKey], name: "Primary Object", line: { color: "#22d3ee" } },
+        ...(traj.secondary_pixel_u
+          ? [
+              {
+                x: metricOk && traj.secondary_x ? traj.secondary_x : traj.secondary_pixel_u,
+                y: metricOk && traj.secondary_y ? traj.secondary_y : traj.secondary_pixel_v,
+                name: "Secondary Object",
+                line: { color: "#a78bfa" },
+              },
+            ]
+          : []),
+      ];
+    }
+    if (chartTab === "velocity") {
+      return [
+        ...(traj.omega ? [{ x: traj.time, y: traj.omega, name: "omega (rad/s)", line: { color: "#34d399" } }] : []),
+        { x: traj.time, y: traj[velXKey], name: `${velXKey} (${unitVel})`, line: { color: "#22d3ee" } },
+        { x: traj.time, y: traj[velYKey], name: `${velYKey} (${unitVel})`, line: { color: "#a78bfa" } },
+      ];
+    }
+    if (chartTab === "acceleration") {
+      return [
+        ...(traj.alpha ? [{ x: traj.time, y: traj.alpha, name: "alpha (rad/s^2)", line: { color: "#34d399" } }] : []),
+        { x: traj.time, y: traj[accXKey], name: `${accXKey} (${unitAcc})`, line: { color: "#22d3ee" } },
+        { x: traj.time, y: traj[accYKey], name: `${accYKey} (${unitAcc})`, line: { color: "#f59e0b" } },
+      ];
+    }
+    if (traj.theta) {
+      return [
+        { x: traj.time, y: traj.theta, name: "theta (rad smoothed)", line: { color: "#34d399" } },
+        ...(traj.theta_raw
+          ? [{ x: traj.time, y: traj.theta_raw, name: "theta (raw)", mode: "markers" as const, marker: { size: 3, color: "#94a3b8" } }]
+          : []),
+      ];
+    }
+    return [
+      { x: traj.time, y: traj[posXKey], name: `${posXKey} (${unitPos})`, line: { color: "#22d3ee" } },
+      { x: traj.time, y: traj[posYKey], name: `${posYKey} (${unitPos})`, line: { color: "#a78bfa" } },
+      ...(traj.pixel_u_raw && !metricOk
+        ? [{ x: traj.time, y: traj.pixel_u_raw, name: "u raw px", mode: "markers" as const, marker: { size: 3, color: "#94a3b8" } }]
+        : []),
+    ];
+  }, [traj, chartTab, metricOk, posXKey, posYKey, velXKey, velYKey, accXKey, accYKey, unitPos, unitVel, unitAcc]);
+
+  const activePlotMarker = useMemo(() => {
+    if (chartTab !== "trajectory" || curTrajX == null || curTrajY == null) return null;
+    return { x: curTrajX, y: curTrajY, name: `Frame ${currentFrameIdx}` };
+  }, [chartTab, curTrajX, curTrajY, currentFrameIdx]);
 
   return (
     <div className="space-y-5">
@@ -916,60 +974,9 @@ export default function VideoToPhysicsLabPage() {
                       aspectEqual={chartTab === "trajectory"}
                       yInverted={chartTab === "trajectory" && !metricOk}
                       cursorX={chartTab === "trajectory" ? null : currentTime}
-                      activeMarker={
-                        chartTab === "trajectory" && curTrajX != null && curTrajY != null
-                          ? { x: curTrajX, y: curTrajY, name: `Frame ${currentFrameIdx}` }
-                          : null
-                      }
+                      activeMarker={activePlotMarker}
                       onPointClick={handlePlotPointClick}
-                      traces={
-                        chartTab === "trajectory"
-                          ? [
-                              { x: traj[posXKey], y: traj[posYKey], name: "Primary Object", line: { color: "#22d3ee" } },
-                              ...(traj.secondary_pixel_u
-                                ? [
-                                    {
-                                      x: metricOk && traj.secondary_x ? traj.secondary_x : traj.secondary_pixel_u,
-                                      y: metricOk && traj.secondary_y ? traj.secondary_y : traj.secondary_pixel_v,
-                                      name: "Secondary Object",
-                                      line: { color: "#a78bfa" },
-                                    },
-                                  ]
-                                : []),
-                            ]
-                          : chartTab === "velocity"
-                          ? [
-                              ...(traj.omega
-                                ? [{ x: traj.time, y: traj.omega, name: "omega (rad/s)", line: { color: "#34d399" } }]
-                                : []),
-                              { x: traj.time, y: traj[velXKey], name: `${velXKey} (${unitVel})`, line: { color: "#22d3ee" } },
-                              { x: traj.time, y: traj[velYKey], name: `${velYKey} (${unitVel})`, line: { color: "#a78bfa" } },
-                            ]
-                          : chartTab === "acceleration"
-                          ? [
-                              ...(traj.alpha
-                                ? [{ x: traj.time, y: traj.alpha, name: "alpha (rad/s^2)", line: { color: "#34d399" } }]
-                                : []),
-                              { x: traj.time, y: traj[accXKey], name: `${accXKey} (${unitAcc})`, line: { color: "#22d3ee" } },
-                              { x: traj.time, y: traj[accYKey], name: `${accYKey} (${unitAcc})`, line: { color: "#f59e0b" } },
-                            ]
-                          : [
-                              ...(traj.theta
-                                ? [
-                                    { x: traj.time, y: traj.theta, name: "theta (rad smoothed)", line: { color: "#34d399" } },
-                                    ...(traj.theta_raw
-                                      ? [{ x: traj.time, y: traj.theta_raw, name: "theta (raw)", mode: "markers" as const, marker: { size: 3, color: "#94a3b8" } }]
-                                      : []),
-                                  ]
-                                : [
-                                    { x: traj.time, y: traj[posXKey], name: `${posXKey} (${unitPos})`, line: { color: "#22d3ee" } },
-                                    { x: traj.time, y: traj[posYKey], name: `${posYKey} (${unitPos})`, line: { color: "#a78bfa" } },
-                                    ...(traj.pixel_u_raw && !metricOk
-                                      ? [{ x: traj.time, y: traj.pixel_u_raw, name: "u raw px", mode: "markers" as const, marker: { size: 3, color: "#94a3b8" } }]
-                                      : []),
-                                  ]),
-                            ]
-                      }
+                      traces={plotTraces}
                     />
                   ) : null}
 
