@@ -277,8 +277,13 @@ def _generate_fallback_response(
             lines.append("\n| Parameter | Estimated | Reference | Rel. Error |")
             lines.append("| --- | --- | --- | --- |")
             for p in disc["parameter_estimates"]:
+                rel_str = (
+                    f"{p['rel_error_pct']:.2f}%"
+                    if p.get("rel_error_defined", abs(float(p.get("true_value", 0))) > 1e-6)
+                    else f"N/A (|Δ| = {p['abs_error']:.4f})"
+                )
                 lines.append(
-                    f"| `{p['parameter']}` | `{p['estimated_scipy']:.4f}` | `{p['true_value']:.4f}` | `{p['rel_error_pct']:.2f}%` |"
+                    f"| `{p['parameter']}` | `{p['estimated_scipy']:.4f}` | `{p['true_value']:.4f}` | `{rel_str}` |"
                 )
             lines.append("")
 

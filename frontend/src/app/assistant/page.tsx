@@ -14,7 +14,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { apiRequest, SystemSpec } from "@/lib/api";
+import { apiRequest, mergeLocalExperiments, SystemSpec } from "@/lib/api";
 import { MarkdownProse } from "@/components/MarkdownProse";
 import { ASSISTANT_HANDOFF_KEY } from "@/components/ExplainWithAssistantButton";
 
@@ -89,7 +89,7 @@ export default function ScientificAssistantPage() {
         setGeminiConfigured(Boolean(h.gemini_configured));
         setGeminiModel(h.gemini_model || null);
         setSystems(s.systems || []);
-        setExperiments(e.experiments || []);
+        setExperiments(mergeLocalExperiments(e.experiments || []));
         if (qExp) setExperimentId(qExp);
         setMessages(hist.messages || []);
       })

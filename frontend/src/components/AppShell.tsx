@@ -348,10 +348,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 {currentNav?.title || "DYNAMIQ Laboratory"}
               </span>
-              <span style={{ color: "var(--text-muted)" }} className="hidden xl:inline">
+              <span style={{ color: "var(--text-muted)" }} className="hidden 2xl:inline">
                 •
               </span>
-              <span style={{ color: "var(--text-muted)" }} className="hidden xl:inline truncate">
+              <span style={{ color: "var(--text-muted)" }} className="hidden 2xl:inline whitespace-nowrap">
                 Computational Mechanics &amp; Physical Law Discovery
               </span>
             </div>

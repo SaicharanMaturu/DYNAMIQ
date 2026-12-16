@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { FlaskConical, Play } from "lucide-react";
-import { apiRequest, SystemSpec } from "@/lib/api";
+import { apiRequest, mergeLocalDatasets, saveLocalExperiment, SystemSpec } from "@/lib/api";
 import { MathBlock } from "@/components/MathBlock";
 import { MarkdownProse } from "@/components/MarkdownProse";
 import { PhysicsScene3D } from "@/components/PhysicsScene3D";
@@ -29,7 +29,7 @@ export default function ExperimentDashboardPage() {
     Promise.all([apiRequest("/api/library/systems"), apiRequest("/api/datasets")])
       .then(([sRes, dRes]) => {
         setSystems(sRes.systems);
-        setDatasets(dRes.datasets || []);
+        setDatasets(mergeLocalDatasets(dRes.datasets || []));
       })
       .catch((e) => setError(e.message));
   }, []);
@@ -51,6 +51,18 @@ export default function ExperimentDashboardPage() {
         }),
       });
       setWorkflow(res);
+      saveLocalExperiment(
+        {
+          id: res.experiment_id,
+          title: res.title,
+          system_id: res.system_id,
+          validation_status: res.validation?.overall_status,
+          created_at: new Date().toISOString(),
+        },
+        res.assistant_summary
+          ? `# DYNAMIQ Experiment Report (${res.title})\n\n- **Experiment ID:** \`${res.experiment_id}\`\n- **System:** \`${res.system_id}\`\n- **Validation Verdict:** \`${res.validation?.overall_status || "unknown"}\`\n\n${res.assistant_summary}`
+          : undefined
+      );
       setFrameIdx(Math.min(20, Math.max(0, (res.simulation?.time?.length || 1) - 1)));
     } catch (e: any) {
       setError(e.message);

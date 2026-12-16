@@ -546,7 +546,8 @@ def estimate_parameters(
         true_val = known_params[pname]
         est_val = est_params[pname]
         abs_err = abs(est_val - true_val)
-        rel_err_pct = (abs_err / max(abs(true_val), 1e-9)) * 100.0
+        has_nonzero_ref = abs(true_val) > 1e-6
+        rel_err_pct = (abs_err / abs(true_val)) * 100.0 if has_nonzero_ref else 0.0
         param_comparison.append({
             "parameter": pname,
             "true_value": true_val,
@@ -554,6 +555,7 @@ def estimate_parameters(
             "estimated_pytorch": torch_estimates.get(pname),
             "abs_error": abs_err,
             "rel_error_pct": rel_err_pct,
+            "rel_error_defined": has_nonzero_ref,
         })
 
     ic_comparison: list[dict[str, Any]] = []

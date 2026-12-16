@@ -127,3 +127,126 @@ export function visionVideoUrl(videoId: string): string {
 export function visionCsvUrl(videoId: string): string {
   return `${API_BASE_URL}/api/vision/export-csv/${encodeURIComponent(videoId)}`;
 }
+
+const LS_EXPERIMENTS_KEY = "dynamiq_local_experiments_v1";
+const LS_DATASETS_KEY = "dynamiq_local_datasets_v1";
+const LS_RUNS_KEY = "dynamiq_local_runs_v1";
+const LS_REPORTS_KEY = "dynamiq_local_reports_v1";
+
+function readLocalList<T = any>(key: string): T[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalList(key: string, items: any[], maxItems = 40): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(items.slice(0, maxItems)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function saveLocalExperiment(exp: any, markdownReport?: string): void {
+  if (!exp?.id) return;
+  const list = readLocalList(LS_EXPERIMENTS_KEY).filter((x: any) => x.id !== exp.id);
+  list.unshift({
+    id: exp.id,
+    title: exp.title,
+    system_id: exp.system_id,
+    validation_status: exp.validation_status,
+    created_at: exp.created_at || new Date().toISOString(),
+  });
+  writeLocalList(LS_EXPERIMENTS_KEY, list);
+  if (markdownReport && typeof window !== "undefined") {
+    try {
+      const repMap = JSON.parse(window.localStorage.getItem(LS_REPORTS_KEY) || "{}");
+      repMap[exp.id] = { experiment_id: exp.id, markdown_report: markdownReport };
+      window.localStorage.setItem(LS_REPORTS_KEY, JSON.stringify(repMap));
+    } catch {
+      // ignore quota errors
+    }
+  }
+}
+
+export function deleteLocalExperiment(id: string): void {
+  if (typeof window === "undefined") return;
+  writeLocalList(
+    LS_EXPERIMENTS_KEY,
+    readLocalList(LS_EXPERIMENTS_KEY).filter((x: any) => x.id !== id)
+  );
+  try {
+    const repMap = JSON.parse(window.localStorage.getItem(LS_REPORTS_KEY) || "{}");
+    delete repMap[id];
+    window.localStorage.setItem(LS_REPORTS_KEY, JSON.stringify(repMap));
+  } catch {
+    // ignore
+  }
+}
+
+export function getLocalExperimentReport(id: string): { experiment_id: string; markdown_report: string } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const repMap = JSON.parse(window.localStorage.getItem(LS_REPORTS_KEY) || "{}");
+    return repMap[id] || null;
+  } catch {
+    return null;
+  }
+}
+
+export function mergeLocalExperiments(remote: any[]): any[] {
+  const map = new Map<string, any>();
+  for (const r of remote || []) map.set(r.id, r);
+  for (const l of readLocalList(LS_EXPERIMENTS_KEY)) {
+    if (!map.has(l.id)) map.set(l.id, l);
+  }
+  return Array.from(map.values()).sort(
+    (a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+  );
+}
+
+export function saveLocalDataset(ds: any): void {
+  if (!ds?.id) return;
+  const list = readLocalList(LS_DATASETS_KEY).filter((x: any) => x.id !== ds.id);
+  list.unshift({
+    id: ds.id,
+    name: ds.name,
+    source_type: ds.source_type || "vision",
+    system_id: ds.system_id,
+    row_count: ds.row_count || 0,
+    columns: ds.columns || [],
+    created_at: ds.created_at || new Date().toISOString(),
+  });
+  writeLocalList(LS_DATASETS_KEY, list);
+}
+
+export function mergeLocalDatasets(remote: any[]): any[] {
+  const map = new Map<string, any>();
+  for (const r of remote || []) map.set(r.id, r);
+  for (const l of readLocalList(LS_DATASETS_KEY)) {
+    if (!map.has(l.id)) map.set(l.id, l);
+  }
+  return Array.from(map.values());
+}
+
+export function saveLocalRun(run: any): void {
+  if (!run?.id) return;
+  const list = readLocalList(LS_RUNS_KEY).filter((x: any) => x.id !== run.id);
+  list.unshift(run);
+  writeLocalList(LS_RUNS_KEY, list);
+}
+
+export function mergeLocalRuns(remote: any[]): any[] {
+  const map = new Map<string, any>();
+  for (const r of remote || []) map.set(r.id, r);
+  for (const l of readLocalList(LS_RUNS_KEY)) {
+    if (!map.has(l.id)) map.set(l.id, l);
+  }
+  return Array.from(map.values());
+}

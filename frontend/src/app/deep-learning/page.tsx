@@ -80,33 +80,30 @@ export default function DeepLearningLabPage() {
           Lagrangian Neural Network Autograd Architecture
         </div>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
-          {[
-            {
-              step: "Inputs (q, q_dot)",
-              detail: `Generalized coordinate + velocity state z in R^${res?.architecture?.input_dim || 2}`,
-              border: "border-cyan-500/30",
-            },
-            {
-              step: `MLP L_theta (${hiddenDim}x2 Softplus)`,
-              detail: `C^∞ smooth network predicting scalar Lagrangian (${res?.architecture?.total_trainable_params || "—"} params)`,
-              border: "border-violet-500/30",
-            },
-            {
-              step: "Exact Autograd Hessian",
-              detail: "torch.func grad + hessian computes dL/dq, H_{q,dq}, H_{dq,dq}",
-              border: "border-emerald-500/30",
-            },
-            {
-              step: "Euler-Lagrange Inversion",
-              detail: "q_ddot = H_{dq,dq}^{-1}(dL/dq - H_{q,dq} q_dot) + RK4 rollout",
-              border: "border-amber-500/30",
-            },
-          ].map((box) => (
-            <div key={box.step} className={`rounded bg-slate-950 border ${box.border} p-3 space-y-1`}>
-              <div className="font-semibold text-white">{box.step}</div>
-              <div className="text-[11px] text-slate-400">{box.detail}</div>
+          <div className="sci-subsurface border-cyan-500/30 p-3 space-y-1">
+            <div className="font-semibold text-white">Inputs <MathBlock latex="(q, \dot{q})" display={false} /></div>
+            <div className="text-[11px] text-slate-400">
+              Generalized coordinate + velocity state <MathBlock latex={`\\mathbf{z} \\in \\mathbb{R}^{${res?.architecture?.input_dim || 2}}`} display={false} />
             </div>
-          ))}
+          </div>
+          <div className="sci-subsurface border-violet-500/30 p-3 space-y-1">
+            <div className="font-semibold text-white">MLP <MathBlock latex="\mathcal{L}_\theta" display={false} /> ({hiddenDim}×2 Softplus)</div>
+            <div className="text-[11px] text-slate-400">
+              <MathBlock latex="C^\infty" display={false} /> smooth network predicting scalar Lagrangian ({res?.architecture?.total_trainable_params || "—"} params)
+            </div>
+          </div>
+          <div className="sci-subsurface border-emerald-500/30 p-3 space-y-1">
+            <div className="font-semibold text-white">Exact Autograd Hessian</div>
+            <div className="text-[11px] text-slate-400">
+              <code>torch.func</code> computes <MathBlock latex="\nabla_q \mathcal{L},\; H_{q,\dot{q}},\; H_{\dot{q},\dot{q}}" display={false} />
+            </div>
+          </div>
+          <div className="sci-subsurface border-amber-500/30 p-3 space-y-1">
+            <div className="font-semibold text-white">Euler-Lagrange Inversion</div>
+            <div className="text-[11px] text-slate-400">
+              <MathBlock latex="\ddot{q} = H_{\dot{q},\dot{q}}^{-1}(\nabla_q \mathcal{L} - H_{q,\dot{q}}\dot{q})" display={false} /> + RK4 rollout
+            </div>
+          </div>
         </div>
 
         <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">

@@ -180,7 +180,10 @@ export default function DerivationLabPage() {
         ].map((t) => (
           <button
             key={t.id}
-            onClick={() => setModeTab(t.id as any)}
+            onClick={() => {
+              setModeTab(t.id as any);
+              setError(null);
+            }}
             className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
               modeTab === t.id
                 ? "bg-cyan-500/20 border-cyan-400 text-cyan-200"
@@ -398,7 +401,7 @@ export default function DerivationLabPage() {
           <div className="lg:col-span-5 sci-panel p-4 space-y-3">
             <h2 className="text-sm font-bold text-white">Custom Euler-Lagrange Builder</h2>
             <p className="text-xs text-slate-400">
-              Supply symbolic kinetic energy $T$ and potential energy $V$ in SymPy syntax (use <code className="text-cyan-300">q_dot</code> for time derivatives).
+              Supply symbolic kinetic energy <MathBlock latex="T" display={false} /> and potential energy <MathBlock latex="V" display={false} /> in SymPy syntax (use <code className="text-cyan-300">q_dot</code> for time derivatives).
             </p>
             <div>
               <label className="block text-[11px] text-slate-400 mb-1">Generalized Coordinates (comma-separated)</label>
@@ -488,8 +491,15 @@ export default function DerivationLabPage() {
             Execute Symbolic Operation
           </button>
           {calcRes && (
-            <div className="rounded-md bg-slate-950 border border-cyan-500/30 p-4 overflow-x-auto">
-              <MathBlock latex={calcRes.equation_latex} display />
+            <div className="sci-answer-surface p-4 space-y-2.5">
+              <div className="sci-eyebrow">SymPy Result ({calcRes.operation})</div>
+              <div className="sci-subsurface p-3 overflow-x-auto">
+                <MathBlock latex={calcRes.equation_latex || calcRes.result_latex || String(calcRes.result_expr || "")} display />
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                <span style={{ color: "var(--text-muted)" }}>SymPy Expression:</span>
+                <code className="text-cyan-400">{calcRes.result_expr}</code>
+              </div>
             </div>
           )}
         </div>

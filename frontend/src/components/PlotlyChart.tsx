@@ -82,11 +82,16 @@ function renderPlotInto(
 
   const enrichedTraces: any[] = traces.map((tr, idx) => {
     const color = tr.line?.color || tr.marker?.color || DEFAULT_PALETTE[idx % DEFAULT_PALETTE.length];
-    return {
-      ...tr,
-      line: tr.type === "bar" ? tr.line : { width: 2.1, ...tr.line, color },
-      marker: tr.marker ? { ...tr.marker, color: tr.marker.color || color } : tr.type === "bar" ? { color } : undefined,
-    };
+    const clean: any = { ...tr };
+    if (clean.marker === undefined) delete clean.marker;
+    if (clean.line === undefined) delete clean.line;
+    if (tr.type !== "bar") {
+      clean.line = { width: 2.1, ...(tr.line || {}), color };
+    }
+    if (tr.marker || tr.type === "bar") {
+      clean.marker = { ...(tr.marker || {}), color: tr.marker?.color || color };
+    }
+    return clean;
   });
 
   if (opts.activeMarker && Number.isFinite(opts.activeMarker.x) && Number.isFinite(opts.activeMarker.y)) {
@@ -133,11 +138,12 @@ function renderPlotInto(
       color: fgMuted,
       size: 11,
     },
-    margin: { t: 30, r: hasY2 ? 54 : 18, b: 44, l: 56 },
+    margin: { t: 32, r: hasY2 ? 58 : 20, b: 54, l: 60 },
     xaxis: {
       title: opts.xLabel
-        ? { text: opts.xLabel, font: { size: 11, color: fgPrimary }, standoff: 9 }
+        ? { text: opts.xLabel, font: { size: 11, color: fgPrimary }, standoff: 10 }
         : undefined,
+      automargin: true,
       gridcolor: gridColor,
       zerolinecolor: zeroColor,
       tickfont: { family: "var(--font-mono), monospace", size: 10, color: fgMuted },
@@ -152,6 +158,7 @@ function renderPlotInto(
       title: opts.yLabel
         ? { text: opts.yLabel, font: { size: 11, color: fgPrimary }, standoff: 8 }
         : undefined,
+      automargin: true,
       type: opts.useLogY ? "log" : "linear",
       autorange: opts.yInverted ? "reversed" : true,
       scaleanchor: opts.aspectEqual ? "x" : undefined,
@@ -169,6 +176,7 @@ function renderPlotInto(
       ? {
           yaxis2: {
             title: opts.y2Label ? { text: opts.y2Label, font: { size: 11, color: fgMuted } } : undefined,
+            automargin: true,
             overlaying: "y",
             side: "right",
             showgrid: false,

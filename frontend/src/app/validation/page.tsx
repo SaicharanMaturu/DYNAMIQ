@@ -218,12 +218,12 @@ export default function PhysicsValidationLabPage() {
                   const meta = CHECK_METADATA[c.name] || { why: c.summary, threshold: "Problem-specific tolerance" };
                   const statusClass =
                     c.status === "pass"
-                      ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                      ? "sci-pill-pass"
                       : c.status === "warning"
-                        ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                        ? "sci-pill-warn"
                         : c.status === "fail"
-                          ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
-                          : "bg-slate-800 text-slate-400 border-slate-700";
+                          ? "sci-pill-fail"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-muted)]";
 
                   const metricStr = Object.entries(c.metrics || {})
                     .slice(0, 3)

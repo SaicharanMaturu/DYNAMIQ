@@ -22,7 +22,7 @@ import {
   Upload,
   Video,
 } from "lucide-react";
-import { API_BASE_URL, apiRequest, visionCsvUrl, visionFrameUrl } from "@/lib/api";
+import { API_BASE_URL, apiRequest, saveLocalDataset, saveLocalRun, visionFrameUrl } from "@/lib/api";
 import { MathBlock } from "@/components/MathBlock";
 import { MarkdownProse } from "@/components/MarkdownProse";
 import { PlotlyChart } from "@/components/PlotlyChart";
@@ -226,6 +226,9 @@ export default function VideoToPhysicsLabPage() {
           is_calibrated: calibrated,
         }),
       });
+      if (res?.client_frames_b64 && res?.video_id) {
+        await warmFrameCacheFromMap(res.video_id, res.client_frames_b64);
+      }
       setAnalysis(res);
       setVideoId(res.video_id);
       setFramePosIdx(0);
@@ -535,6 +538,24 @@ export default function VideoToPhysicsLabPage() {
         }),
       });
       setToPhysicsRes(res);
+      if (res?.dataset_id) {
+        saveLocalDataset({
+          id: res.dataset_id,
+          name: `Vision Track: ${analysis?.video_metadata?.filename || videoId} (${res.system_id})`,
+          source_type: "vision",
+          system_id: res.system_id,
+          row_count: analysis?.trajectory?.time?.length || 0,
+          columns: res.pcamd_v2?.coord_names || ["time"],
+        });
+      }
+      if (res?.pcamd_v2?.selected_summary) {
+        saveLocalRun({
+          id: `vision_run_${res.dataset_id}`,
+          run_type: "vision_pcamd_v2",
+          system_id: res.system_id,
+          metrics: res.pcamd_v2.selected_summary,
+        });
+      }
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -542,7 +563,45 @@ export default function VideoToPhysicsLabPage() {
     }
   };
 
-  const frameList: number[] = analysis?.trajectory?.frame_indices || [];
+  const exportKinematicsCsv = () => {
+    if (!traj?.time?.length) return;
+    const cols: string[] = ["frame", "time_s", "confidence", "pixel_u", "pixel_v"];
+    if (traj.metric_units_available) cols.push("x_m", "y_m", "vx_m_s", "vy_m_s", "ax_m_s2", "ay_m_s2");
+    if (traj.theta) cols.push("theta_rad", "omega_rad_s", "alpha_rad_s2");
+    if (traj.theta1) cols.push("theta1_rad", "theta2_rad", "omega1_rad_s", "omega2_rad_s");
+    const lines = [cols.join(",")];
+    for (let i = 0; i < traj.time.length; i++) {
+      const row = [
+        traj.frame_indices?.[i] ?? i,
+        traj.time[i],
+        traj.confidence?.[i] ?? 1,
+        traj.pixel_u?.[i] ?? "",
+        traj.pixel_v?.[i] ?? "",
+      ];
+      if (traj.metric_units_available) {
+        row.push(traj.x?.[i] ?? "", traj.y?.[i] ?? "", traj.vx?.[i] ?? "", traj.vy?.[i] ?? "", traj.ax?.[i] ?? "", traj.ay?.[i] ?? "");
+      }
+      if (traj.theta) {
+        row.push(traj.theta[i] ?? "", traj.omega?.[i] ?? "", traj.alpha?.[i] ?? "");
+      }
+      if (traj.theta1) {
+        row.push(traj.theta1[i] ?? "", traj.theta2?.[i] ?? "", traj.omega1?.[i] ?? "", traj.omega2?.[i] ?? "");
+      }
+      lines.push(row.join(","));
+    }
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${videoId || "dynamiq"}_kinematics.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const frameList: number[] = useMemo(
+    () => analysis?.trajectory?.frame_indices || [],
+    [analysis?.trajectory?.frame_indices]
+  );
   const clampedPosIdx = Math.min(framePosIdx, Math.max(0, frameList.length - 1));
   const activeFrameIdx = frameList[clampedPosIdx] ?? 0;
 
@@ -1192,7 +1251,7 @@ export default function VideoToPhysicsLabPage() {
               <input
                 type="number"
                 step="0.5"
-                placeholder="Uncalibrated"
+                placeholder="Uncal."
                 value={ppmInput}
                 onChange={(e) => {
                   setPpmInput(e.target.value);
@@ -1290,7 +1349,7 @@ export default function VideoToPhysicsLabPage() {
               </div>
               {!metricOk && (
                 <div className="sci-pill-warn rounded-xl px-3 py-2 text-[11px]">
-                  Pixel velocities (<code className="font-mono">px/s</code>) cannot be reported as m/s or gravity <em>g</em> until you click <strong>2-Point Calib Ruler</strong> below and trace a reference length.
+                  Pixel velocities (<code className="font-mono">px/s</code>) cannot be reported as m/s or gravity <em>g</em> until you click <strong>2-Point Ruler</strong> below and trace a reference length.
                 </div>
               )}
             </div>
@@ -1426,6 +1485,8 @@ export default function VideoToPhysicsLabPage() {
                 <button
                   type="button"
                   onClick={() => setPlaying((p) => !p)}
+                  aria-pressed={playing}
+                  data-playing={playing ? "true" : "false"}
                   className="sci-btn-primary py-1.5 px-3 text-xs"
                 >
                   {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
@@ -1507,7 +1568,7 @@ export default function VideoToPhysicsLabPage() {
                 <div className="grid grid-cols-2 gap-2">
                   {Object.entries(pinf?.estimated || {}).map(([k, val]) => (
                     <div key={k} className="sci-metric">
-                      <span className="sci-metric-label truncate">{k.replace(/_/g, " ")}</span>
+                      <span className="sci-metric-label leading-tight">{k.replace(/_/g, " ")}</span>
                       <span className="sci-metric-value text-emerald-400">
                         {Array.isArray(val)
                           ? `[${val.map((x: number) => x.toFixed(2)).join(", ")}]`
@@ -1559,14 +1620,14 @@ export default function VideoToPhysicsLabPage() {
                     Feeds extracted trajectory directly into PCAMD 2.0, PySINDy, parameter estimation &amp; physics validation
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    <a
-                      href={visionCsvUrl(videoId)}
-                      download
+                    <button
+                      type="button"
+                      onClick={exportKinematicsCsv}
                       className="sci-btn-secondary flex-1 justify-center text-xs"
                     >
                       <Download className="h-3.5 w-3.5" />
                       Export CSV
-                    </a>
+                    </button>
                     {toPhysicsRes && (
                       <>
                         <button

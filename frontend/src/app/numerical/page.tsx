@@ -213,7 +213,7 @@ export default function NumericalMethodsLabPage() {
                 <div className="text-xs font-mono text-cyan-300">
                   <MathBlock latex={`${zm.z_var} = ${zm.state_var.replace("_", "\\_")}`} display={false} />
                 </div>
-                <div className="text-[10px] text-slate-500 mt-0.5 uppercase">{zm.role.replace("_", " ")}</div>
+                <div className="text-[10px] text-slate-500 mt-0.5 uppercase">{String(zm.role || "").replace(/_/g, " ")}</div>
               </div>
             ))}
           </div>

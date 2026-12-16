@@ -514,7 +514,11 @@ export default function AIDiscoveryLabPage() {
                             ? Number(pe.estimated_pytorch).toFixed(4)
                             : "—"}
                         </td>
-                        <td className="py-2 text-amber-300">{Number(pe.rel_error_pct).toFixed(2)}%</td>
+                        <td className="py-2 text-amber-300">
+                          {pe.rel_error_defined === false || Math.abs(Number(pe.true_value)) <= 1e-6
+                            ? `N/A (|Δ| = ${Number(pe.abs_error ?? Math.abs(Number(pe.estimated_scipy) - Number(pe.true_value))).toFixed(4)})`
+                            : `${Number(pe.rel_error_pct).toFixed(2)}%`}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

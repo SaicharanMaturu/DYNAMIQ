@@ -1625,14 +1625,11 @@ def api_vision_to_physics(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Send tracked motion data directly to Dataset storage, PCAMD 2.0, SINDy, Parameter Estimation, Simulation & Validation."""
-    try:
+    if req.analysis_snapshot and req.analysis_snapshot.get("trajectory", {}).get("time"):
+        res = req.analysis_snapshot
+        meta = {"video_id": video_id, "ground_truth": res.get("sample_ground_truth")}
+    else:
         meta, res = _load_vision_bundle(video_id)
-    except HTTPException as exc:
-        if exc.status_code == 404 and req.analysis_snapshot:
-            meta = {"video_id": video_id, "ground_truth": req.analysis_snapshot.get("sample_ground_truth")}
-            res = req.analysis_snapshot
-        else:
-            raise
     traj = res.get("trajectory", {})
     if not traj or not traj.get("time"):
         raise HTTPException(status_code=400, detail="Video has no extracted trajectory.")
@@ -1862,8 +1859,14 @@ def api_vision_to_physics(
             fmt_ev = f"{ev:.4f}" if isinstance(ev, (int, float)) else str(ev)
             report_lines.append(f"| `{ek}` | `{fmt_ev}` |")
         report_lines.append("")
-    if pinf.get("uncertainty"):
-        report_lines.append(f"- **Smoothing Residual Uncertainty:** `{pinf.get('uncertainty')}`")
+    unc = pinf.get("uncertainty") or {}
+    if unc:
+        report_lines.extend(["| Uncertainty Metric | Value |", "| --- | --- |"])
+        for uk, uv in unc.items():
+            if uv is not None:
+                fmt_uv = f"{uv:.4f}" if isinstance(uv, (int, float)) else str(uv)
+                report_lines.append(f"| `{uk}` | `{fmt_uv}` |")
+        report_lines.append("")
     report_lines.append("\n## 2. Discovered Governing Equations (PCAMD 2.0)")
     for eq in pcamd_v2_res.get("equations", []):
         if eq.get("latex"):

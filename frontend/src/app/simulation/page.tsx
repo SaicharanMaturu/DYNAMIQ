@@ -303,7 +303,11 @@ export default function PhysicsSimulationLabPage() {
               <input
                 type="checkbox"
                 checked={enableComparison}
-                onChange={(e) => setEnableComparison(e.target.checked)}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setEnableComparison(next);
+                  runSim(systemId, params, ics, integrator, tEnd, dt, next);
+                }}
                 className="accent-pink-400"
               />
               {overlayLabel}

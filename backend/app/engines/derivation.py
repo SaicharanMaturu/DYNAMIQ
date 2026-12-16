@@ -76,16 +76,30 @@ def _safe_parse_symbolic(text: str, extra_locals: dict[str, Any] | None = None) 
         implicit_multiplication_application,
         convert_xor,
     )
+    # Pre-bind common physics parameter names as real Symbols so SymPy built-in
+    # functions/singletons (beta, gamma, E, I, N, O, Q, S, C) don't collide.
+    reserved_physics_symbols = (
+        "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta",
+        "iota", "kappa", "lamda", "mu", "nu", "xi", "rho", "sigma",
+        "tau", "phi", "chi", "psi", "omega", "E", "I", "N", "O", "Q", "S", "C", "F",
+    )
     local_dict: dict[str, Any] = {
+        name: sp.Symbol(name, real=True) for name in reserved_physics_symbols
+    }
+    local_dict.update({
         "sin": sp.sin,
         "cos": sp.cos,
         "tan": sp.tan,
+        "asin": sp.asin,
+        "acos": sp.acos,
+        "atan": sp.atan,
         "exp": sp.exp,
         "log": sp.log,
         "sqrt": sp.sqrt,
         "pi": sp.pi,
         "Abs": sp.Abs,
-    }
+        "sign": sp.sign,
+    })
     if extra_locals:
         local_dict.update(extra_locals)
     return parse_expr(text, local_dict=local_dict, transformations=transformations)
@@ -930,13 +944,14 @@ def symbolic_calculus_operation(
     var = sp.Symbol(variable, real=True)
     expr = _safe_parse_symbolic(expression, {variable: var})
 
+    var_latex = sp.latex(var)
     op = operation.lower().strip()
     if op == "differentiate":
         result = sp.simplify(sp.diff(expr, var))
-        op_latex = rf"\frac{{d}}{{d{variable}}}\left({sp.latex(expr)}\right) = {sp.latex(result)}"
+        op_latex = rf"\frac{{d}}{{d{var_latex}}}\left({sp.latex(expr)}\right) = {sp.latex(result)}"
     elif op == "integrate":
         result = sp.simplify(sp.integrate(expr, var))
-        op_latex = rf"\int \left({sp.latex(expr)}\right)\,d{variable} = {sp.latex(result)} + C"
+        op_latex = rf"\int \left({sp.latex(expr)}\right)\,d{var_latex} = {sp.latex(result)} + C"
     elif op == "simplify":
         result = sp.trigsimp(sp.simplify(expr))
         op_latex = rf"\text{{simplify}}\left({sp.latex(expr)}\right) = {sp.latex(result)}"
