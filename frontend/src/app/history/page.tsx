@@ -20,6 +20,21 @@ function formatMetricVal(v: any): string {
   }
   if (typeof v === "boolean") return v ? "Yes" : "No";
   if (v === null || v === undefined) return "—";
+  if (Array.isArray(v)) {
+    return v.length === 0 ? "None" : v.slice(0, 3).map(formatMetricVal).join(", ");
+  }
+  if (typeof v === "object") {
+    const entries = Object.entries(v);
+    if (entries.length === 0) return "—";
+    if (entries.every(([, val]) => typeof val === "boolean")) {
+      const ok = entries.filter(([, val]) => Boolean(val)).length;
+      return `${ok}/${entries.length} passed`;
+    }
+    return entries
+      .slice(0, 3)
+      .map(([k, val]) => `${k.replace(/_/g, " ")}: ${formatMetricVal(val)}`)
+      .join(" | ");
+  }
   return String(v);
 }
 
@@ -54,15 +69,15 @@ export default function ExperimentHistoryPage() {
 
   const viewReport = async (id: string) => {
     setError(null);
+    const localRep = getLocalExperimentReport(id);
+    if (localRep) {
+      setReport(localRep);
+      return;
+    }
     try {
       const res = await apiRequest(`/api/experiments/${id}/report`);
       setReport(res);
     } catch (e: any) {
-      const localRep = getLocalExperimentReport(id);
-      if (localRep) {
-        setReport(localRep);
-        return;
-      }
       setError(e.message);
     }
   };

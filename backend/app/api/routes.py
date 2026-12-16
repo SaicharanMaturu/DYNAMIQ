@@ -2273,6 +2273,7 @@ def api_run_workflow(req: WorkflowRunRequest, db: Session = Depends(get_db)) -> 
             "validation": validation,
             "assistant_summary": assistant_summary,
             "assistant_mode": assistant_mode,
+            "markdown_report": _build_experiment_markdown_report(exp),
         }
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -2354,12 +2355,8 @@ def api_delete_experiment(experiment_id: str, db: Session = Depends(get_db)) -> 
     return {"deleted": experiment_id}
 
 
-@router.get("/experiments/{experiment_id}/report")
-def api_experiment_report(experiment_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
-    exp = db.get(ExperimentRecord, experiment_id)
-    if not exp:
-        raise HTTPException(status_code=404, detail=f"Experiment '{experiment_id}' not found.")
-
+def _build_experiment_markdown_report(exp: ExperimentRecord) -> str:
+    """Format a complete Markdown experiment report for preview and download."""
     lines: list[str] = [
         f"# DYNAMIQ Experiment Report: {exp.title}",
         f"- **Experiment ID:** `{exp.id}`",
@@ -2388,17 +2385,25 @@ def api_experiment_report(experiment_id: str, db: Session = Depends(get_db)) -> 
         lines.append("\n## AI Equation Discovery")
         lines.append(f"- Method: `{exp.discovery_json.get('method')}`")
         best = exp.discovery_json.get("best_candidate", {})
-        eqs = exp.discovery_json.get("discovered_equations") or best.get("equations", [])
+        eqs = exp.discovery_json.get("discovered_equations") or exp.discovery_json.get("equations") or best.get("equations", [])
         for eq in eqs:
             lines.append(f"- Discovered: `{eq.get('equation')}`")
     if exp.assistant_summary:
         lines.append("\n## Scientific Assistant Interpretation")
         lines.append(exp.assistant_summary)
+    return "\n".join(lines)
+
+
+@router.get("/experiments/{experiment_id}/report")
+def api_experiment_report(experiment_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    exp = db.get(ExperimentRecord, experiment_id)
+    if not exp:
+        raise HTTPException(status_code=404, detail=f"Experiment '{experiment_id}' not found.")
 
     return {
         "experiment_id": exp.id,
         "title": exp.title,
-        "markdown_report": "\n".join(lines),
+        "markdown_report": _build_experiment_markdown_report(exp),
     }
 
 

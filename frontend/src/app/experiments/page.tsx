@@ -59,9 +59,10 @@ export default function ExperimentDashboardPage() {
           validation_status: res.validation?.overall_status,
           created_at: new Date().toISOString(),
         },
-        res.assistant_summary
-          ? `# DYNAMIQ Experiment Report (${res.title})\n\n- **Experiment ID:** \`${res.experiment_id}\`\n- **System:** \`${res.system_id}\`\n- **Validation Verdict:** \`${res.validation?.overall_status || "unknown"}\`\n\n${res.assistant_summary}`
-          : undefined
+        res.markdown_report ||
+          (res.assistant_summary
+            ? `# DYNAMIQ Experiment Report (${res.title})\n\n- **Experiment ID:** \`${res.experiment_id}\`\n- **System:** \`${res.system_id}\`\n- **Validation Verdict:** \`${res.validation?.overall_status || "unknown"}\`\n\n${res.assistant_summary}`
+            : undefined)
       );
       setFrameIdx(Math.min(20, Math.max(0, (res.simulation?.time?.length || 1) - 1)));
     } catch (e: any) {
