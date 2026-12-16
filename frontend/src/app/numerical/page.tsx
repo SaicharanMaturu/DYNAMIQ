@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Calculator, ChevronLeft, ChevronRight, Play, RotateCcw } from "lucide-react";
-import { apiRequest, getDefaultICs, getDefaultParams, SystemSpec } from "@/lib/api";
+import { apiRequest, getDefaultICs, getDefaultParams, peekVisionHandoff, SystemSpec } from "@/lib/api";
 import { MathBlock } from "@/components/MathBlock";
 import { PlotlyChart } from "@/components/PlotlyChart";
 import { ExplainWithAssistantButton } from "@/components/ExplainWithAssistantButton";
@@ -32,6 +32,7 @@ export default function NumericalMethodsLabPage() {
 
   useEffect(() => {
     const qSys = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("system") : null;
+    const handoff = peekVisionHandoff();
     apiRequest("/api/library/systems")
       .then((res) => {
         setSystems(res.systems);
@@ -40,6 +41,18 @@ export default function NumericalMethodsLabPage() {
           setSystemId(found.id);
           const dp = getDefaultParams(found);
           const dic = getDefaultICs(found);
+          if (handoff && handoff.system_id === found.id) {
+            if (handoff.parameters) {
+              for (const [k, v] of Object.entries(handoff.parameters)) {
+                if (k in dp && typeof v === "number" && Number.isFinite(v)) dp[k] = v;
+              }
+            }
+            if (handoff.initial_conditions) {
+              for (const [k, v] of Object.entries(handoff.initial_conditions)) {
+                if (k in dic && typeof v === "number" && Number.isFinite(v)) dic[k] = v;
+              }
+            }
+          }
           setParams(dp);
           setIcs(dic);
           runNumericalAnalysis(found.id, dp, dic, 0.08, 25);

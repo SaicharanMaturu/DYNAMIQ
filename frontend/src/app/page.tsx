@@ -18,7 +18,7 @@ import {
   Sparkles,
   Video,
 } from "lucide-react";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, mergeLocalDatasets } from "@/lib/api";
 import { HeroPhysicsStage } from "@/components/HeroPhysicsStage";
 import { MathBlock } from "@/components/MathBlock";
 
@@ -131,6 +131,7 @@ function handleSpotlightMove(e: React.MouseEvent<HTMLElement>) {
 export default function HomeDashboardPage() {
   const [health, setHealth] = useState<any>(null);
   const [counts, setCounts] = useState<{ systems: number; experiments: number; datasets: number; runs: number } | null>(null);
+  const [recentVision, setRecentVision] = useState<any[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [formulaIdx, setFormulaIdx] = useState<number>(0);
 
@@ -144,10 +145,12 @@ export default function HomeDashboardPage() {
     ])
       .then(([h, s, e, d, r]) => {
         setHealth(h);
+        const allDs = mergeLocalDatasets(d.datasets || []);
+        setRecentVision(allDs.filter((item: any) => item.source_type === "vision").slice(0, 3));
         setCounts({
           systems: s.count ?? s.systems?.length ?? 7,
           experiments: e.experiments?.length ?? 0,
-          datasets: d.datasets?.length ?? 0,
+          datasets: allDs.length,
           runs: r.runs?.length ?? 0,
         });
       })
@@ -255,6 +258,25 @@ export default function HomeDashboardPage() {
             </div>
           </div>
         </div>
+        {recentVision.length > 0 && (
+          <div style={{ borderColor: "var(--border-subtle)" }} className="mt-5 pt-4 border-t flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span style={{ color: "var(--text-muted)" }} className="text-[11px] font-mono uppercase tracking-wider">
+              Recent Video-to-Physics Tracks:
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {recentVision.map((vd: any) => (
+                <Link
+                  key={vd.id}
+                  href={`/discovery?dataset=${vd.id}`}
+                  className="sci-btn-secondary py-1 px-2.5 text-[11px]"
+                >
+                  <Video className="h-3 w-3 text-cyan-400" />
+                  {vd.name}
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Live Mathematical Foundations Switcher */}

@@ -2,13 +2,15 @@
 
 import React, { useEffect, useState } from "react";
 import { AlertTriangle, Brain, Play } from "lucide-react";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, mergeLocalDatasets, peekVisionHandoff } from "@/lib/api";
 import { MathBlock } from "@/components/MathBlock";
 import { PlotlyChart } from "@/components/PlotlyChart";
 import { ExplainWithAssistantButton } from "@/components/ExplainWithAssistantButton";
 
 export default function DeepLearningLabPage() {
   const [systemId, setSystemId] = useState("simple_pendulum");
+  const [datasets, setDatasets] = useState<any[]>([]);
+  const [datasetId, setDatasetId] = useState("");
   const [epochs, setEpochs] = useState(140);
   const [hiddenDim, setHiddenDim] = useState(64);
   const [wData, setWData] = useState(1.0);
@@ -19,14 +21,17 @@ export default function DeepLearningLabPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const trainLnn = async () => {
+  const trainLnn = async (sidOverride?: string, dsOverride?: string) => {
     setLoading(true);
     setError(null);
+    const effSys = sidOverride ?? systemId;
+    const effDs = dsOverride !== undefined ? dsOverride : datasetId;
     try {
       const data = await apiRequest("/api/deep-learning/lnn/train", {
         method: "POST",
         body: JSON.stringify({
-          system_id: systemId,
+          system_id: effSys,
+          dataset_id: effDs || null,
           epochs,
           hidden_dim: hiddenDim,
           w_data: wData,
@@ -47,7 +52,21 @@ export default function DeepLearningLabPage() {
   };
 
   useEffect(() => {
-    trainLnn();
+    const sp = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+    const qSys = sp ? sp.get("system") : null;
+    const qDs = sp ? sp.get("dataset") : null;
+    const handoff = peekVisionHandoff();
+    const validLnn = (id: string | null) =>
+      id && ["simple_pendulum", "spring_mass", "double_pendulum", "projectile", "rotating_rigid_body"].includes(id);
+    const effSys = validLnn(qSys) ? qSys! : validLnn(handoff?.system_id || null) ? handoff!.system_id : "simple_pendulum";
+    const effDs = qDs || (handoff?.system_id === effSys ? handoff?.dataset_id || "" : "") || "";
+    setSystemId(effSys);
+    setDatasetId(effDs);
+    apiRequest("/api/datasets")
+      .then((d) => setDatasets(mergeLocalDatasets(d.datasets || [])))
+      .catch(() => setDatasets(mergeLocalDatasets([])));
+    void trainLnn(effSys, effDs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const coordName = res?.unseen_evaluation ? Object.keys(res.unseen_evaluation.ground_truth)[0] : "theta";
@@ -122,6 +141,17 @@ export default function DeepLearningLabPage() {
             <option value="simple_pendulum">Simple Pendulum</option>
             <option value="spring_mass">Spring-Mass System</option>
             <option value="double_pendulum">Double Pendulum (Coupled 2-DoF)</option>
+            <option value="projectile">Projectile Motion</option>
+            <option value="rotating_rigid_body">Rotating Rigid Body</option>
+          </select>
+        </div>
+        <div className="min-w-[190px] flex-1">
+          <label className="block text-[11px] text-slate-400 mb-1">Training Source (Video / Multi-IC)</label>
+          <select value={datasetId} onChange={(e) => setDatasetId(e.target.value)} className="sci-input w-full text-xs">
+            <option value="">Multi-IC Conservative Sim</option>
+            {datasets.map((d) => (
+              <option key={d.id} value={d.id}>{d.name} ({d.source_type})</option>
+            ))}
           </select>
         </div>
         <div className="w-24">
@@ -144,7 +174,7 @@ export default function DeepLearningLabPage() {
           <label className="block text-[11px] text-slate-400 mb-1">w_conserv.</label>
           <input type="number" step="0.01" value={wConservation} onChange={(e) => setWConservation(Number(e.target.value))} className="sci-input w-full text-xs font-mono" />
         </div>
-        <button onClick={trainLnn} disabled={loading} className="sci-btn-primary">
+        <button onClick={() => trainLnn()} disabled={loading} className="sci-btn-primary">
           <Play className="h-3.5 w-3.5" />
           {loading ? "Training PyTorch LNN..." : "Train & Evaluate LNN"}
         </button>

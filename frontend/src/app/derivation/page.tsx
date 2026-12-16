@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play, Sigma } from "lucide-react";
-import { apiRequest, getDefaultParams, SystemSpec, VisualDerivationStep } from "@/lib/api";
+import { apiRequest, getDefaultParams, peekVisionHandoff, SystemSpec, VisualDerivationStep } from "@/lib/api";
 import { MathBlock } from "@/components/MathBlock";
 import { PhysicsScene3D } from "@/components/PhysicsScene3D";
 import { ExplainWithAssistantButton } from "@/components/ExplainWithAssistantButton";
@@ -48,6 +48,7 @@ export default function DerivationLabPage() {
 
   useEffect(() => {
     const qSys = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("system") : null;
+    const handoff = peekVisionHandoff();
     apiRequest("/api/library/systems")
       .then((res) => {
         setSystems(res.systems);
@@ -55,6 +56,11 @@ export default function DerivationLabPage() {
         if (found) {
           setSystemId(found.id);
           const dp = getDefaultParams(found);
+          if (handoff && handoff.system_id === found.id && handoff.parameters) {
+            for (const [k, v] of Object.entries(handoff.parameters)) {
+              if (k in dp && typeof v === "number" && Number.isFinite(v)) dp[k] = v;
+            }
+          }
           setParams(dp);
           runSystemDerivation(found.id, dp);
         }

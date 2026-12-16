@@ -69,10 +69,18 @@ from app.engines.vision import (
     CAMERA_LIMITATIONS,
     analyze_motion_video,
     assemble_frames_to_mp4,
+    classify_motion_observations,
     extract_compact_playback_frames,
     generate_sample_motion_video,
     inspect_video_metadata,
     render_video_frame_png,
+)
+from app.engines.vision_intelligence import (
+    build_experiment_understanding,
+    build_hierarchical_math_formulation,
+    build_research_report_20,
+    compare_theory_experiment_ai,
+    run_model_competition,
 )
 
 
@@ -227,6 +235,7 @@ class LNNTrainRequest(BaseModel):
     dt: float = 0.02
     unseen_initial_conditions: dict[str, float] | None = None
     seed: int = 42
+    dataset_id: str | None = None
 
 
 class SampleVisionRequest(BaseModel):
@@ -235,6 +244,8 @@ class SampleVisionRequest(BaseModel):
     use_kalman: bool = False
     is_calibrated: bool = True
     motion_model: str | None = None
+    compensate_camera_motion: bool = True
+    smoothing_method: str = "savgol"
 
 
 class VisionReanalyzeRequest(BaseModel):
@@ -245,13 +256,23 @@ class VisionReanalyzeRequest(BaseModel):
     calib_point1: list[float] | None = None
     calib_point2: list[float] | None = None
     calib_length_m: float | None = None
+    homography_img_pts: list[list[float]] | None = None
+    homography_world_pts_m: list[list[float]] | None = None
+    ref_bbox_px: list[float] | None = None
+    ref_length_m: float | None = None
+    lens_k1: float = 0.0
     camera_tilt_deg: float = 0.0
     origin_mode: str = "bottom_left"
     fps_override: float | None = None
     use_kalman: bool = False
+    compensate_camera_motion: bool = True
+    smoothing_method: str = "savgol"
     hsv_lower: list[int] | None = None
     hsv_upper: list[int] | None = None
     roi: list[int] | None = None
+    target_boxes: list[list[int]] | None = None
+    target_points: list[list[float]] | None = None
+    object_masses: list[float] | None = None
     manual_points: dict[str, list[float]] | None = None
 
 
@@ -266,12 +287,22 @@ class VisionFramesAnalyzeRequest(BaseModel):
     hsv_lower: list[int] = Field(default_factory=lambda: [5, 100, 100])
     hsv_upper: list[int] = Field(default_factory=lambda: [30, 255, 255])
     use_kalman: bool = False
+    compensate_camera_motion: bool = True
+    smoothing_method: str = "savgol"
     is_calibrated: bool = False
     calib_point1: list[float] | None = None
     calib_point2: list[float] | None = None
     calib_length_m: float | None = None
+    homography_img_pts: list[list[float]] | None = None
+    homography_world_pts_m: list[list[float]] | None = None
+    ref_bbox_px: list[float] | None = None
+    ref_length_m: float | None = None
+    lens_k1: float = 0.0
     camera_tilt_deg: float = 0.0
     roi: list[int] | None = None
+    target_boxes: list[list[int]] | None = None
+    target_points: list[list[float]] | None = None
+    object_masses: list[float] | None = None
     manual_points: dict[str, list[float]] | None = None
 
 
@@ -1102,6 +1133,23 @@ def api_research_pcamd_benchmarks() -> dict[str, Any]:
 @router.post("/deep-learning/lnn/train")
 def api_train_lnn(req: LNNTrainRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
     try:
+        observed_t = None
+        observed_states = None
+        if req.dataset_id:
+            ds = _load_dataset_for_discovery(db, req.dataset_id)
+            data = ds.data_json
+            if "time" not in data:
+                raise ValueError("Dataset must contain a 'time' column.")
+            observed_t = data["time"]
+            spec = get_system_spec(req.system_id)
+            cand_keys = []
+            for c in spec.coordinates:
+                if c.name in data:
+                    cand_keys.append(c.name)
+                if c.vel_name in data:
+                    cand_keys.append(c.vel_name)
+            observed_states = {k: data[k] for k in cand_keys}
+
         res = train_and_evaluate_lnn(
             system_id=req.system_id,
             parameters=req.parameters,
@@ -1116,10 +1164,13 @@ def api_train_lnn(req: LNNTrainRequest, db: Session = Depends(get_db)) -> dict[s
             dt=req.dt,
             unseen_initial_conditions=req.unseen_initial_conditions,
             seed=req.seed,
+            observed_t=observed_t,
+            observed_states=observed_states,
         )
         run = ModelRunRecord(
             run_type="lnn",
             system_id=req.system_id,
+            dataset_id=req.dataset_id,
             config_json=req.model_dump(),
             metrics_json=res["metrics"],
             output_json={"architecture": res["architecture"]},
@@ -1172,6 +1223,11 @@ def _save_vision_bundle(
     if ground_truth is not None:
         result["sample_ground_truth"] = ground_truth
         result["is_sample_calibration_video"] = is_sample
+    if result and "trajectory" in result:
+        if "experiment_understanding" not in result:
+            result["experiment_understanding"] = build_experiment_understanding(result)
+        if "hierarchical_math" not in result:
+            result["hierarchical_math"] = build_hierarchical_math_formulation(result)
     meta = {
         "video_id": video_id,
         "video_path": str(video_path),
@@ -1188,7 +1244,7 @@ def _save_vision_bundle(
 def _rehydrate_sample_bundle(video_id: str, need_analysis: bool = True) -> tuple[dict[str, Any], dict[str, Any]] | None:
     """Re-create deterministic synthetic sample assets if a stateless container lacks /tmp files."""
     matched_scenario: str | None = None
-    for sc in ("double_pendulum", "spring_mass", "projectile", "pendulum", "rotational"):
+    for sc in ("double_pendulum", "bouncing_ball", "spring_mass", "projectile", "pendulum", "rotational", "collision"):
         if video_id.startswith(f"sample_{sc}_"):
             matched_scenario = sc
             break
@@ -1203,6 +1259,8 @@ def _rehydrate_sample_bundle(video_id: str, need_analysis: bool = True) -> tuple
         "spring_mass": "oscillator",
         "double_pendulum": "double_pendulum",
         "rotational": "rotational_motion",
+        "bouncing_ball": "auto",
+        "collision": "auto",
     }
     origin_map = {
         "projectile": "bottom_left",
@@ -1210,8 +1268,14 @@ def _rehydrate_sample_bundle(video_id: str, need_analysis: bool = True) -> tuple
         "spring_mass": "first_frame",
         "double_pendulum": "top_center",
         "rotational": "top_center",
+        "bouncing_ball": "bottom_left",
+        "collision": "bottom_left",
     }
-    eff_tracker = "dual_color" if matched_scenario == "double_pendulum" else "color_hsv"
+    eff_tracker = (
+        "dual_color" if matched_scenario == "double_pendulum" else
+        "auto_motion" if matched_scenario in ("bouncing_ball", "collision") else
+        "color_hsv"
+    )
     cfg = {
         "tracker_method": eff_tracker,
         "pixels_per_meter": sample_info["pixels_per_meter"],
@@ -1273,7 +1337,7 @@ def _load_vision_bundle(video_id: str, need_analysis: bool = True) -> tuple[dict
 @router.post("/vision/upload")
 async def api_vision_upload(
     file: UploadFile = File(...),
-    tracker_method: str = Form("color_hsv"),
+    tracker_method: str = Form("auto_motion"),
     pixels_per_meter: float | None = Form(100.0),
     fps_override: float | None = Form(None),
     origin_mode: str = Form("bottom_left"),
@@ -1285,14 +1349,22 @@ async def api_vision_upload(
     hsv_s_max: int = Form(255),
     hsv_v_max: int = Form(255),
     use_kalman: bool = Form(False),
+    compensate_camera_motion: bool = Form(True),
+    smoothing_method: str = Form("savgol"),
     is_calibrated: bool = Form(True),
     calib_p1_x: float | None = Form(None),
     calib_p1_y: float | None = Form(None),
     calib_p2_x: float | None = Form(None),
     calib_p2_y: float | None = Form(None),
     calib_length_m: float | None = Form(None),
+    ref_bbox_json: str | None = Form(None),
+    ref_length_m: float | None = Form(None),
+    lens_k1: float = Form(0.0),
     camera_tilt_deg: float = Form(0.0),
     roi_json: str | None = Form(None),
+    target_boxes_json: str | None = Form(None),
+    target_points_json: str | None = Form(None),
+    object_masses_json: str | None = Form(None),
     manual_points_json: str | None = Form(None),
 ) -> dict[str, Any]:
     settings = get_settings()
@@ -1308,6 +1380,10 @@ async def api_vision_upload(
         calib_p1 = (calib_p1_x, calib_p1_y) if calib_p1_x is not None and calib_p1_y is not None else None
         calib_p2 = (calib_p2_x, calib_p2_y) if calib_p2_x is not None and calib_p2_y is not None else None
         roi_parsed = tuple(int(v) for v in json.loads(roi_json)) if roi_json else None
+        ref_bbox_parsed = tuple(float(v) for v in json.loads(ref_bbox_json)) if ref_bbox_json else None
+        tboxes_parsed = [tuple(int(x) for x in b) for b in json.loads(target_boxes_json)] if target_boxes_json else None
+        tpoints_parsed = [tuple(float(x) for x in p) for p in json.loads(target_points_json)] if target_points_json else None
+        masses_parsed = [float(m) for m in json.loads(object_masses_json)] if object_masses_json else None
         manual_parsed = (
             {int(k): (float(v[0]), float(v[1])) for k, v in json.loads(manual_points_json).items()}
             if manual_points_json
@@ -1323,12 +1399,20 @@ async def api_vision_upload(
             hsv_lower=(hsv_h_min, hsv_s_min, hsv_v_min),
             hsv_upper=(hsv_h_max, hsv_s_max, hsv_v_max),
             use_kalman=use_kalman,
+            compensate_camera_motion=compensate_camera_motion,
+            smoothing_method=smoothing_method,
             is_calibrated=is_calibrated,
             calib_point1=calib_p1,
             calib_point2=calib_p2,
             calib_length_m=calib_length_m,
+            ref_bbox_px=ref_bbox_parsed,  # type: ignore[arg-type]
+            ref_length_m=ref_length_m,
+            lens_k1=lens_k1,
             camera_tilt_deg=camera_tilt_deg,
             roi=roi_parsed,  # type: ignore[arg-type]
+            target_boxes=tboxes_parsed,  # type: ignore[arg-type]
+            target_points=tpoints_parsed,  # type: ignore[arg-type]
+            object_masses=masses_parsed,
             manual_points=manual_parsed,
         )
         cfg = {
@@ -1340,10 +1424,13 @@ async def api_vision_upload(
             "hsv_lower": [hsv_h_min, hsv_s_min, hsv_v_min],
             "hsv_upper": [hsv_h_max, hsv_s_max, hsv_v_max],
             "use_kalman": use_kalman,
+            "compensate_camera_motion": compensate_camera_motion,
+            "smoothing_method": smoothing_method,
             "is_calibrated": is_calibrated,
             "calib_point1": list(calib_p1) if calib_p1 else None,
             "calib_point2": list(calib_p2) if calib_p2 else None,
             "calib_length_m": calib_length_m,
+            "lens_k1": lens_k1,
             "camera_tilt_deg": camera_tilt_deg,
             "roi": list(roi_parsed) if roi_parsed else None,
             "manual_points": {str(k): list(v) for k, v in (manual_parsed or {}).items()},
@@ -1383,6 +1470,11 @@ def api_vision_analyze_frames(req: VisionFramesAnalyzeRequest) -> dict[str, Any]
         )
         hsv_lo = (int(req.hsv_lower[0]), int(req.hsv_lower[1]), int(req.hsv_lower[2]))
         hsv_hi = (int(req.hsv_upper[0]), int(req.hsv_upper[1]), int(req.hsv_upper[2]))
+        tboxes = [tuple(int(x) for x in b) for b in req.target_boxes if len(b) == 4] if req.target_boxes else None
+        tpoints = [tuple(float(x) for x in p) for p in req.target_points if len(p) == 2] if req.target_points else None
+        h_img = [tuple(float(x) for x in p) for p in req.homography_img_pts] if req.homography_img_pts else None
+        h_world = [tuple(float(x) for x in p) for p in req.homography_world_pts_m] if req.homography_world_pts_m else None
+        ref_bb = tuple(float(x) for x in req.ref_bbox_px) if req.ref_bbox_px and len(req.ref_bbox_px) == 4 else None
         analysis = analyze_motion_video(
             video_path=dest,
             tracker_method=req.tracker_method,
@@ -1393,12 +1485,22 @@ def api_vision_analyze_frames(req: VisionFramesAnalyzeRequest) -> dict[str, Any]
             hsv_lower=hsv_lo,
             hsv_upper=hsv_hi,
             use_kalman=req.use_kalman,
+            compensate_camera_motion=req.compensate_camera_motion,
+            smoothing_method=req.smoothing_method,
             is_calibrated=req.is_calibrated,
             calib_point1=calib_p1,
             calib_point2=calib_p2,
             calib_length_m=req.calib_length_m,
+            homography_img_pts=h_img,  # type: ignore[arg-type]
+            homography_world_pts_m=h_world,  # type: ignore[arg-type]
+            ref_bbox_px=ref_bb,  # type: ignore[arg-type]
+            ref_length_m=req.ref_length_m,
+            lens_k1=req.lens_k1,
             camera_tilt_deg=req.camera_tilt_deg,
             roi=roi_parsed,  # type: ignore[arg-type]
+            target_boxes=tboxes,  # type: ignore[arg-type]
+            target_points=tpoints,  # type: ignore[arg-type]
+            object_masses=req.object_masses,
             manual_points=manual_parsed,
         )
         if analysis.get("video_metadata"):
@@ -1442,6 +1544,8 @@ def api_vision_sample(req: SampleVisionRequest) -> dict[str, Any]:
             "spring_mass": "oscillator",
             "double_pendulum": "double_pendulum",
             "rotational": "rotational_motion",
+            "bouncing_ball": "auto",
+            "collision": "auto",
         }
         origin_map = {
             "projectile": "bottom_left",
@@ -1449,8 +1553,14 @@ def api_vision_sample(req: SampleVisionRequest) -> dict[str, Any]:
             "spring_mass": "first_frame",
             "double_pendulum": "top_center",
             "rotational": "top_center",
+            "bouncing_ball": "bottom_left",
+            "collision": "bottom_left",
         }
-        eff_tracker = "dual_color" if req.scenario == "double_pendulum" and req.tracker_method == "color_hsv" else req.tracker_method
+        eff_tracker = (
+            "dual_color" if (req.scenario == "double_pendulum" and req.tracker_method == "color_hsv") else
+            "auto_motion" if (req.scenario in ("bouncing_ball", "collision") and req.tracker_method == "color_hsv") else
+            req.tracker_method
+        )
         eff_motion = req.motion_model or motion_model_map[req.scenario]
         analysis = analyze_motion_video(
             video_path=video_path,
@@ -1459,6 +1569,8 @@ def api_vision_sample(req: SampleVisionRequest) -> dict[str, Any]:
             origin_mode=origin_map[req.scenario],
             motion_model=eff_motion,
             use_kalman=req.use_kalman,
+            compensate_camera_motion=req.compensate_camera_motion,
+            smoothing_method=req.smoothing_method,
             is_calibrated=req.is_calibrated,
         )
         cfg = {
@@ -1540,6 +1652,11 @@ def api_vision_reanalyze(video_id: str, req: VisionReanalyzeRequest) -> dict[str
             if req.manual_points
             else None
         )
+        tboxes = [tuple(int(x) for x in b) for b in req.target_boxes if len(b) == 4] if req.target_boxes else None
+        tpoints = [tuple(float(x) for x in p) for p in req.target_points if len(p) == 2] if req.target_points else None
+        h_img = [tuple(float(x) for x in p) for p in req.homography_img_pts] if req.homography_img_pts else None
+        h_world = [tuple(float(x) for x in p) for p in req.homography_world_pts_m] if req.homography_world_pts_m else None
+        ref_bb = tuple(float(x) for x in req.ref_bbox_px) if req.ref_bbox_px and len(req.ref_bbox_px) == 4 else None
         analysis = analyze_motion_video(
             video_path=vpath,
             tracker_method=req.tracker_method,
@@ -1550,12 +1667,22 @@ def api_vision_reanalyze(video_id: str, req: VisionReanalyzeRequest) -> dict[str
             hsv_lower=hsv_lo,  # type: ignore[arg-type]
             hsv_upper=hsv_hi,  # type: ignore[arg-type]
             use_kalman=req.use_kalman,
+            compensate_camera_motion=req.compensate_camera_motion,
+            smoothing_method=req.smoothing_method,
             is_calibrated=req.is_calibrated,
             calib_point1=calib_p1,
             calib_point2=calib_p2,
             calib_length_m=req.calib_length_m,
+            homography_img_pts=h_img,  # type: ignore[arg-type]
+            homography_world_pts_m=h_world,  # type: ignore[arg-type]
+            ref_bbox_px=ref_bb,  # type: ignore[arg-type]
+            ref_length_m=req.ref_length_m,
+            lens_k1=req.lens_k1,
             camera_tilt_deg=req.camera_tilt_deg,
             roi=roi_t,  # type: ignore[arg-type]
+            target_boxes=tboxes,  # type: ignore[arg-type]
+            target_points=tpoints,  # type: ignore[arg-type]
+            object_masses=req.object_masses,
             manual_points=manual_map,
         )
         cfg = req.model_dump()
@@ -1729,6 +1856,21 @@ def api_vision_to_physics(
         if resolved_sys_id == "damped_spring_mass":
             sim_params.update({"F0": 0.0, "omega_d": 1.0})
         sim_ic = {"x": float(ds_data["x"][0]), "vx": float(ds_data["vx"][0])}
+    elif resolved_sys_id in ("collision_bouncing", "unknown", "linear_motion", "circular_motion", "nonlinear_motion", "chaotic_motion", "rolling_motion", "coupled_oscillation", "general"):
+        if metric_ok and "x" in traj and "y" in traj:
+            ds_data["x"] = [float(v) for v in traj["x"]]
+            ds_data["y"] = [float(v) for v in traj["y"]]
+            ds_data["vx"] = [float(v) for v in traj["vx"]]
+            ds_data["vy"] = [float(v) for v in traj["vy"]]
+        elif "theta" in traj:
+            ds_data["theta"] = [float(v) for v in traj["theta"]]
+            ds_data["omega"] = [float(v) for v in traj["omega"]]
+        else:
+            # Dimensionless normalized image-plane coordinates for data-driven unknown physics
+            w_px = max(float(vmeta.get("width_px") or 640.0), 1.0)
+            u_arr = np.asarray(traj["pixel_u"], dtype=float)
+            ds_data["q"] = [float((val - np.mean(u_arr)) / w_px) for val in u_arr]
+            ds_data["q_dot"] = [float(v / w_px) for v in traj["vx_px_s"]]
     else:
         if not metric_ok:
             raise HTTPException(
@@ -1833,80 +1975,164 @@ def api_vision_to_physics(
         except Exception as exc:
             validation_res = {"error": str(exc)}
 
-    # Build publication-grade scientific markdown analysis report
-    cal_summary = (
-        f"Calibrated ({vmeta.get('pixels_per_meter', 0):.2f} px/m, {vmeta.get('calibration_source')})"
-        if metric_ok
-        else "Uncalibrated (pixel coordinates / dimensionless angular tracks only)"
+    # Competing experimental physics models (Chronological 70/30 holdout)
+    competition_res = run_model_competition(
+        traj=traj,
+        motion_category=str(mc.get("predicted_category") or raw_cat),
+        is_calibrated=metric_ok,
+        collision_analysis=res.get("collision_analysis"),
+        system_id_hint=resolved_sys_id if resolved_sys_id in MECHANICAL_SYSTEMS else None,
     )
-    report_lines = [
-        f"# DYNAMIQ Video-to-Physics Scientific Report (`{video_id}`)",
-        "",
-        "| Telemetry Field | Verified Measurement |",
-        "| --- | --- |",
-        f"| Source Video | `{vmeta.get('filename')}` (`{vmeta.get('width_px')}x{vmeta.get('height_px')}` @ `{vmeta.get('fps_used', 0):.2f}` fps) |",
-        f"| Tracked Coverage | `{vmeta.get('tracked_frames')}/{vmeta.get('total_frames_read')}` frames |",
-        f"| Motion Category | `{mc.get('predicted_category')}` (confidence `{mc.get('confidence', 0):.0%}`) |",
-        f"| Resolved Model / Dataset | `{resolved_sys_id}` (Dataset ID `{ds.id}`) |",
-        f"| Spatial Calibration | {cal_summary} |",
-        "",
-        "## 1. Extracted Physical Parameters & Uncertainties",
-    ]
-    est_dict = pinf.get("estimated") or {}
-    if est_dict:
-        report_lines.extend(["| Extracted Quantity | Estimate |", "| --- | --- |"])
-        for ek, ev in est_dict.items():
-            fmt_ev = f"{ev:.4f}" if isinstance(ev, (int, float)) else str(ev)
-            report_lines.append(f"| `{ek}` | `{fmt_ev}` |")
-        report_lines.append("")
-    unc = pinf.get("uncertainty") or {}
-    if unc:
-        report_lines.extend(["| Uncertainty Metric | Value |", "| --- | --- |"])
-        for uk, uv in unc.items():
-            if uv is not None:
-                fmt_uv = f"{uv:.4f}" if isinstance(uv, (int, float)) else str(uv)
-                report_lines.append(f"| `{uk}` | `{fmt_uv}` |")
-        report_lines.append("")
-    report_lines.append("\n## 2. Discovered Governing Equations (PCAMD 2.0)")
-    for eq in pcamd_v2_res.get("equations", []):
-        if eq.get("latex"):
-            report_lines.append(f"$$\n{eq['latex']}\n$$")
-        else:
-            report_lines.append(f"- `{eq.get('equation')}`")
-    sel_sum = pcamd_v2_res.get("selected_summary") or {}
-    report_lines.append(
-        f"- **PCAMD 2.0 Rollout RMSE:** `{sel_sum.get('train_rollout_rmse')}` | "
-        f"**Physical Consistency Score:** `{sel_sum.get('physical_consistency_score')}` | "
-        f"**Active Terms:** `{sel_sum.get('active_terms')}`"
-    )
-    if sindy_res and "discovered_equations" in sindy_res:
-        report_lines.append("\n## 3. Baseline PySINDy Comparison")
-        for eq in sindy_res["discovered_equations"]:
-            if eq.get("latex"):
-                report_lines.append(f"$$\n{eq['latex']}\n$$")
-            else:
-                report_lines.append(f"- `{eq.get('equation')}`")
-    if validation_res and "checks" in validation_res:
-        report_lines.append(f"\n## 4. Independent Physics Validation (`{validation_res.get('overall_status', '').upper()}`)")
-        report_lines.extend(["| Validation Check | Verdict | Physical Summary |", "| --- | --- | --- |"])
-        for ck in validation_res["checks"]:
-            report_lines.append(f"| `{ck['name']}` | **{ck['status']}** | {ck['summary']} |")
-        report_lines.append("")
-    report_lines.append("\n## 5. Documented Camera & Measurement Limitations")
-    for lim in CAMERA_LIMITATIONS:
-        report_lines.append(f"- **{lim['factor']}:** {lim['impact']}")
 
-    return {
+    hier_math = build_hierarchical_math_formulation(
+        analysis=res,
+        competition_res=competition_res,
+        pcamd_v2_res=pcamd_v2_res,
+        sindy_res=sindy_res,
+        system_id=resolved_sys_id if resolved_sys_id in MECHANICAL_SYSTEMS else None,
+    )
+
+    comparison_3way = compare_theory_experiment_ai(
+        traj=traj,
+        competition_res=competition_res,
+        sim_replay=sim_replay,
+        pcamd_v2_res=pcamd_v2_res,
+        sindy_res=sindy_res,
+        system_id=resolved_sys_id,
+    )
+
+    enriched_understanding = build_experiment_understanding(
+        res,
+        competition_res=competition_res,
+        discovery_res={"pcamd_v2": pcamd_v2_res, "validation": validation_res},
+    )
+
+    markdown_report = build_research_report_20(
+        video_id=video_id,
+        dataset_id=ds.id,
+        resolved_sys_id=resolved_sys_id,
+        analysis=res,
+        understanding=enriched_understanding,
+        competition_res=competition_res,
+        hier_math=hier_math,
+        pcamd_v2_res=pcamd_v2_res,
+        sindy_res=sindy_res,
+        param_est_res=param_est_res,
+        sim_replay=sim_replay,
+        comparison_3way=comparison_3way,
+        validation_res=validation_res,
+    )
+
+    experiment_config = {
         "video_id": video_id,
         "dataset_id": ds.id,
         "system_id": resolved_sys_id,
         "is_calibrated": metric_ok,
+        "video_metadata": vmeta,
+        "vision_config": meta.get("config", {}),
+        "estimated_parameters": sim_params,
+        "estimated_initial_conditions": sim_ic,
+        "best_competition_model": (competition_res.get("best_model") or {}).get("model_id"),
+    }
+
+    run_rec = ModelRunRecord(
+        run_type="vision_physics",
+        system_id=resolved_sys_id if resolved_sys_id in MECHANICAL_SYSTEMS else "unknown",
+        dataset_id=ds.id,
+        config_json=experiment_config,
+        metrics_json={
+            "val_rollout_nrmse": (pcamd_v2_res.get("selected_summary") or {}).get("val_rollout_nrmse"),
+            "physical_consistency_score": (pcamd_v2_res.get("selected_summary") or {}).get("physical_consistency_score"),
+            "best_competition_val_rmse": (competition_res.get("best_model") or {}).get("val_rmse"),
+        },
+        output_json={
+            "pcamd_equations": pcamd_v2_res.get("equations", []),
+            "motion_category": mc.get("predicted_category"),
+        },
+    )
+    db.add(run_rec)
+    db.commit()
+
+    return {
+        "video_id": video_id,
+        "dataset_id": ds.id,
+        "run_id": run_rec.id,
+        "system_id": resolved_sys_id,
+        "is_calibrated": metric_ok,
+        "estimated_parameters": sim_params,
+        "estimated_initial_conditions": sim_ic,
         "pcamd_v2": pcamd_v2_res,
         "sindy": sindy_res,
         "parameter_estimation": param_est_res,
         "simulation": sim_replay,
         "validation": validation_res,
-        "markdown_report": "\n".join(report_lines),
+        "experiment_understanding": enriched_understanding,
+        "model_competition": competition_res,
+        "hierarchical_math": hier_math,
+        "theory_experiment_ai_comparison": comparison_3way,
+        "experiment_config": experiment_config,
+        "markdown_report": markdown_report,
+    }
+
+
+class LivePrelimRequest(BaseModel):
+    time: list[float]
+    u_px: list[float]
+    v_px: list[float]
+    pixels_per_meter: float | None = None
+    is_calibrated: bool = False
+    width_px: int = 640
+    height_px: int = 480
+
+
+@router.post("/vision/live-prelim")
+def api_vision_live_prelim(req: LivePrelimRequest) -> dict[str, Any]:
+    """Fast real-time preliminary motion identification & kinematics from streaming webcam coordinates."""
+    t = np.asarray(req.time, dtype=float)
+    u = np.asarray(req.u_px, dtype=float)
+    v = np.asarray(req.v_px, dtype=float)
+    if len(t) < 6 or len(u) != len(t) or len(v) != len(t):
+        return {"is_preliminary": True, "ready": False, "reason": "Capture at least 6 frames to compute live kinematics."}
+    # Convert v to bottom-left positive y for physics semantics
+    y_px = float(req.height_px) - v
+    vx_px = np.gradient(u, t)
+    vy_px = np.gradient(y_px, t)
+    ax_px = np.gradient(vx_px, t)
+    ay_px = np.gradient(vy_px, t)
+
+    mc = classify_motion_observations(t, u, v)
+    ppm = float(req.pixels_per_meter) if (req.is_calibrated and req.pixels_per_meter and req.pixels_per_meter > 0) else None
+    prelim: dict[str, Any] = {
+        "dominant_freq_hz": None,
+        "gravity_g_m_s2": None,
+        "mean_speed": float(np.mean(np.hypot(vx_px, vy_px)) / ppm) if ppm else float(np.mean(np.hypot(vx_px, vy_px))),
+    }
+    if mc["predicted_category"] == "projectile" and ppm and len(t) >= 8:
+        poly = np.polyfit(t - t[0], (y_px / ppm), 2)
+        prelim["gravity_g_m_s2"] = float(-2.0 * poly[0])
+    elif mc["predicted_category"] in ("simple_pendulum", "spring_mass", "damped_oscillation") and len(t) >= 12:
+        dt_m = float(np.median(np.diff(t)))
+        mag = np.abs(np.fft.rfft(u - np.mean(u)))
+        freqs = np.fft.rfftfreq(len(t), d=max(dt_m, 1e-4))
+        if len(mag) > 2:
+            prelim["dominant_freq_hz"] = float(freqs[int(np.argmax(mag[1:]) + 1)])
+
+    return {
+        "is_preliminary": True,
+        "ready": True,
+        "status_note": "Preliminary real-time estimate — record & run PCAMD 2.0 for validated physical discovery.",
+        "motion_classification": mc,
+        "preliminary_estimates": prelim,
+        "units": "m" if ppm else "px",
+        "series": {
+            "time": t.tolist(),
+            "x": ((u - u[0]) / ppm).tolist() if ppm else u.tolist(),
+            "y": (y_px / ppm).tolist() if ppm else y_px.tolist(),
+            "vx": (vx_px / ppm).tolist() if ppm else vx_px.tolist(),
+            "vy": (vy_px / ppm).tolist() if ppm else vy_px.tolist(),
+            "ax": (ax_px / ppm).tolist() if ppm else ax_px.tolist(),
+            "ay": (ay_px / ppm).tolist() if ppm else ay_px.tolist(),
+        },
     }
 
 

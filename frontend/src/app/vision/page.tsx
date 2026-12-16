@@ -1,248 +1,184 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  AlertTriangle,
-  Check,
+  Activity,
+  Camera,
   CheckCircle2,
-  Copy,
-  Crosshair,
   Download,
-  Eraser,
-  FileText,
-  Gauge,
-  Layers,
+  Film,
+  Focus,
+  Grid,
+  MousePointer2,
   Pause,
   Play,
-  RotateCcw,
+  RefreshCw,
   Ruler,
+  SkipBack,
+  SkipForward,
   Sparkles,
-  SquareDashed,
+  Square,
+  Target,
   Upload,
-  Video,
 } from "lucide-react";
-import { API_BASE_URL, apiRequest, saveLocalDataset, saveLocalRun, visionFrameUrl } from "@/lib/api";
-import { MathBlock } from "@/components/MathBlock";
-import { MarkdownProse } from "@/components/MarkdownProse";
+import { API_BASE_URL, apiRequest, saveLocalDataset, saveVisionHandoff } from "@/lib/api";
 import { PlotlyChart } from "@/components/PlotlyChart";
 import { ExplainWithAssistantButton } from "@/components/ExplainWithAssistantButton";
+import { LivePhysicsPanel } from "@/components/vision/LivePhysicsPanel";
+import { DiscoveryCompetitionPanel, HierarchicalMathPanel, UnderstandingPanel } from "@/components/vision/VisionDeepPanels";
 
-type CanvasTool = "inspect" | "calibrate_2pt" | "set_roi" | "manual_point";
-type PlotTab = "overview" | "trajectory" | "position" | "velocity" | "acceleration" | "phase" | "confidence";
+const MOTION_CATEGORIES = [
+  ["auto", "Auto-Classify Motion"],
+  ["projectile", "Projectile Motion"],
+  ["simple_pendulum", "Simple Pendulum"],
+  ["spring_mass", "Spring-Mass Oscillation"],
+  ["damped_oscillation", "Damped Oscillation"],
+  ["double_pendulum", "Double Pendulum"],
+  ["rotational_motion", "Rotational Motion"],
+  ["circular_motion", "Circular Motion"],
+  ["collision_bouncing", "Collision & Bouncing"],
+  ["linear_motion", "Linear / Rolling Motion"],
+  ["nonlinear_motion", "Nonlinear Oscillator"],
+  ["unknown", "Unknown Physics (Data-Driven)"],
+] as const;
+
+const WORLD_UNIT_SQUARE = [
+  [0, 1],
+  [1, 1],
+  [1, 0],
+  [0, 0],
+];
+
+async function extractBrowserFrames(file: File, maxFrames = 90): Promise<{ frames_b64: string[]; fps: number }> {
+  const url = URL.createObjectURL(file);
+  try {
+    const vid = document.createElement("video");
+    vid.muted = true;
+    vid.playsInline = true;
+    vid.preload = "auto";
+    vid.src = url;
+    await new Promise<void>((resolve, reject) => {
+      vid.onloadedmetadata = () => resolve();
+      vid.onerror = () => reject(new Error("Browser could not decode this video format; try MP4 (H.264) or WebM."));
+    });
+    const dur = Math.max(0.2, Math.min(vid.duration || 3.0, 12.0));
+    const count = Math.min(maxFrames, Math.max(12, Math.round(dur * 24)));
+    const fps = count / dur;
+    const scale = Math.min(1, 520 / Math.max(vid.videoWidth || 520, 1));
+    const cw = Math.max(160, Math.round((vid.videoWidth || 480) * scale));
+    const ch = Math.max(120, Math.round((vid.videoHeight || 360) * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext("2d");
+    const out: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const targetT = Math.min(dur - 0.01, (i / Math.max(1, count - 1)) * dur);
+      vid.currentTime = targetT;
+      await new Promise<void>((res) => {
+        vid.onseeked = () => res();
+      });
+      if (ctx) {
+        ctx.drawImage(vid, 0, 0, cw, ch);
+        out.push(canvas.toDataURL("image/jpeg", 0.72));
+      }
+    }
+    return { frames_b64: out, fps };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 export default function VideoToPhysicsLabPage() {
-  const [videoId, setVideoId] = useState<string | null>(null);
-  const [analysis, setAnalysis] = useState<any>(null);
-  const [toPhysicsRes, setToPhysicsRes] = useState<any>(null);
+  const [workspaceMode, setWorkspaceMode] = useState<"video" | "live">("video");
+  const [activeStage, setActiveStage] = useState<number>(1);
 
-  // Video & Tracking parameters
-  const [trackerMethod, setTrackerMethod] = useState<string>("color_hsv");
+  const [analysis, setAnalysis] = useState<any>(null);
+  const [physicsRes, setPhysicsRes] = useState<any>(null);
+  const [chartTab, setChartTab] = useState<"trajectory" | "position" | "velocity" | "acceleration">("trajectory");
+
+  // Tracker & calibration controls
+  const [trackerMethod, setTrackerMethod] = useState<string>("auto_motion");
   const [motionModel, setMotionModel] = useState<string>("auto");
   const [originMode, setOriginMode] = useState<string>("bottom_left");
   const [useKalman, setUseKalman] = useState<boolean>(false);
-  const [hsvPreset, setHsvPreset] = useState<"orange" | "cyan" | "custom">("orange");
+  const [compensateCam, setCompensateCam] = useState<boolean>(true);
+  const [smoothingMethod, setSmoothingMethod] = useState<string>("savgol");
+  const [isCalibrated, setIsCalibrated] = useState<boolean>(true);
+  const [pixelsPerMeter, setPixelsPerMeter] = useState<string>("180");
+  const [cameraTiltDeg, setCameraTiltDeg] = useState<string>("0");
+  const [lensK1, setLensK1] = useState<string>("0");
+  const [hsvPreset, setHsvPreset] = useState<"amber" | "cyan">("amber");
 
-  // Calibration & interactive image canvas controls
-  const [isCalibrated, setIsCalibrated] = useState<boolean>(false);
-  const [ppmInput, setPpmInput] = useState<string>("");
+  // Interactive canvas tools & annotations
+  const [canvasTool, setCanvasTool] = useState<"inspect" | "ruler" | "homography" | "ref_box" | "roi" | "multi_target" | "manual_fix">("inspect");
+  const [showOverlay, setShowOverlay] = useState<boolean>(true);
   const [calibP1, setCalibP1] = useState<[number, number] | null>(null);
   const [calibP2, setCalibP2] = useState<[number, number] | null>(null);
-  const [calibLengthVal, setCalibLengthVal] = useState<number>(1.0);
-  const [calibUnit, setCalibUnit] = useState<"m" | "cm">("m");
-  const [cameraTilt, setCameraTilt] = useState<number>(0);
-
+  const [calibLengthM, setCalibLengthM] = useState<string>("1.0");
+  const [homographyPts, setHomographyPts] = useState<[number, number][]>([]);
+  const [homographySideM, setHomographySideM] = useState<string>("1.0");
+  const [refBox, setRefBox] = useState<[number, number, number, number] | null>(null);
+  const [refLengthM, setRefLengthM] = useState<string>("0.50");
   const [roi, setRoi] = useState<[number, number, number, number] | null>(null);
-  const [roiFirstCorner, setRoiFirstCorner] = useState<[number, number] | null>(null);
-  const [manualPoints, setManualPoints] = useState<Record<number, [number, number]>>({});
-  const [canvasTool, setCanvasTool] = useState<CanvasTool>("inspect");
+  const [targetBoxes, setTargetBoxes] = useState<[number, number, number, number][]>([]);
+  const [targetPoints, setTargetPoints] = useState<[number, number][]>([]);
+  const [manualPoints, setManualPoints] = useState<Record<string, [number, number]>>({});
+  const [boxDragStart, setBoxDragStart] = useState<[number, number] | null>(null);
 
-  // Playback / inspection state
+  // Playback cursor synchronized with charts
   const [framePosIdx, setFramePosIdx] = useState<number>(0);
   const [playing, setPlaying] = useState<boolean>(false);
-  const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
-  const [showOverlay, setShowOverlay] = useState<boolean>(true);
-  const [plotTab, setPlotTab] = useState<PlotTab>("overview");
   const [loading, setLoading] = useState<boolean>(false);
-  const [physicsLoading, setPhysicsLoading] = useState<boolean>(false);
+  const [reanalyzing, setReanalyzing] = useState<boolean>(false);
+  const [discovering, setDiscovering] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [isDragging, setIsDragging] = useState<boolean>(false);
-  const [copiedReport, setCopiedReport] = useState<boolean>(false);
 
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const frameCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
-  const inflightFrameRef = useRef<Map<string, Promise<HTMLImageElement | null>>>(new Map());
-  const framePosIdxRef = useRef<number>(0);
-  const uploadedFileRef = useRef<File | null>(null);
-  const uploadedFramesRef = useRef<{ framesB64: string[]; fps: number } | null>(null);
+  const [uploadedFileName, setUploadedFileName] = useState<string>("");
 
-  const hsvBounds = () => {
-    if (hsvPreset === "cyan") return { lo: [80, 80, 80], hi: [110, 255, 255] };
-    return { lo: [5, 100, 100], hi: [30, 255, 255] };
+  const syncControlsFromResult = (res: any) => {
+    const vm = res?.video_metadata || {};
+    if (vm.tracker_method) setTrackerMethod(vm.tracker_method);
+    if (vm.origin_mode) setOriginMode(vm.origin_mode);
+    if (vm.smoothing_method) setSmoothingMethod(vm.smoothing_method);
+    setIsCalibrated(Boolean(vm.is_calibrated));
+    if (vm.pixels_per_meter) setPixelsPerMeter(String(Number(vm.pixels_per_meter).toFixed(2)));
+    if (res?.parameter_inference?.motion_model) setMotionModel("auto");
   };
 
-  const warmFrameCacheFromMap = async (vid: string, framesMap: Record<string, string>) => {
-    await Promise.all(
-      Object.entries(framesMap).map(
-        ([idxStr, src]) =>
-          new Promise<void>((resolve) => {
-            const img = new Image();
-            img.onload = () => {
-              frameCacheRef.current.set(`${vid}:${idxStr}`, img);
-              resolve();
-            };
-            img.onerror = () => resolve();
-            img.src = src;
-          })
-      )
-    );
-  };
-
-  const warmFrameCacheFromDataUrls = async (vid: string, framesB64: string[]) => {
-    await Promise.all(
-      framesB64.map(
-        (src, idx) =>
-          new Promise<void>((resolve) => {
-            const img = new Image();
-            img.onload = () => {
-              frameCacheRef.current.set(`${vid}:${idx}`, img);
-              resolve();
-            };
-            img.onerror = () => resolve();
-            img.src = src;
-          })
-      )
-    );
-  };
-
-  const extractVideoFramesInBrowser = (
-    file: File
-  ): Promise<{ framesB64: string[]; fps: number } | null> => {
-    return new Promise((resolve) => {
-      if (typeof document === "undefined") {
-        resolve(null);
-        return;
-      }
-      const url = URL.createObjectURL(file);
-      const video = document.createElement("video");
-      video.preload = "auto";
-      video.muted = true;
-      video.playsInline = true;
-
-      let settled = false;
-      const finish = (out: { framesB64: string[]; fps: number } | null) => {
-        if (settled) return;
-        settled = true;
-        window.clearTimeout(guardTimer);
-        URL.revokeObjectURL(url);
-        resolve(out);
-      };
-
-      const guardTimer = window.setTimeout(() => finish(null), 15000);
-      video.onerror = () => finish(null);
-
-      video.onloadedmetadata = async () => {
-        try {
-          const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
-          if (!dur || !video.videoWidth || !video.videoHeight) {
-            finish(null);
-            return;
-          }
-          const targetW = Math.min(640, video.videoWidth);
-          const targetH = Math.max(120, Math.round((video.videoHeight * targetW) / video.videoWidth));
-          const sampleCount = Math.min(115, Math.max(20, Math.round(dur * 20)));
-          let effFps = sampleCount / dur;
-
-          const off = document.createElement("canvas");
-          off.width = targetW;
-          off.height = targetH;
-          const ctx = off.getContext("2d");
-          if (!ctx) {
-            finish(null);
-            return;
-          }
-
-          const seekTo = (t: number) =>
-            new Promise<void>((resSeek) => {
-              let done = false;
-              const onSeeked = () => {
-                if (!done) {
-                  done = true;
-                  video.removeEventListener("seeked", onSeeked);
-                  resSeek();
-                }
-              };
-              video.addEventListener("seeked", onSeeked);
-              video.currentTime = Math.min(Math.max(0, t), Math.max(0, dur - 0.01));
-              window.setTimeout(onSeeked, 450);
-            });
-
-          const framesB64: string[] = [];
-          const span = Math.max(0.02, dur - 0.02);
-          for (let i = 0; i < sampleCount; i++) {
-            await seekTo((i / Math.max(1, sampleCount - 1)) * span);
-            ctx.drawImage(video, 0, 0, targetW, targetH);
-            framesB64.push(off.toDataURL("image/jpeg", 0.72));
-          }
-
-          let packed = framesB64;
-          while (
-            packed.length > 20 &&
-            packed.reduce((acc, s) => acc + s.length, 0) > 2_900_000
-          ) {
-            packed = packed.filter((_, idx) => idx % 2 === 0);
-            effFps = packed.length / dur;
-          }
-          finish({ framesB64: packed, fps: Math.max(5, Number(effFps.toFixed(2))) });
-        } catch {
-          finish(null);
-        }
-      };
-
-      video.src = url;
-    });
-  };
-
-  const loadSampleScenario = async (scenario: string, calibrated = true) => {
+  const loadSample = async (scenario: string) => {
     setLoading(true);
-    setError(null);
-    setUploadNotice(null);
     setPlaying(false);
-    setToPhysicsRes(null);
+    setError(null);
+    setPhysicsRes(null);
+    setTargetBoxes([]);
+    setTargetPoints([]);
     setManualPoints({});
     setRoi(null);
-    uploadedFileRef.current = null;
-    uploadedFramesRef.current = null;
+    setHomographyPts([]);
+    setRefBox(null);
     try {
+      const defTracker =
+        scenario === "double_pendulum"
+          ? "dual_color"
+          : scenario === "bouncing_ball" || scenario === "collision"
+          ? "auto_motion"
+          : "auto_motion";
       const res = await apiRequest("/api/vision/sample", {
         method: "POST",
         body: JSON.stringify({
           scenario,
-          tracker_method: scenario === "double_pendulum" ? "dual_color" : trackerMethod,
+          tracker_method: defTracker,
           use_kalman: useKalman,
-          is_calibrated: calibrated,
+          compensate_camera_motion: compensateCam,
+          smoothing_method: smoothingMethod,
+          is_calibrated: true,
         }),
       });
-      if (res?.client_frames_b64 && res?.video_id) {
-        await warmFrameCacheFromMap(res.video_id, res.client_frames_b64);
-      }
       setAnalysis(res);
-      setVideoId(res.video_id);
+      syncControlsFromResult(res);
       setFramePosIdx(0);
-      setIsCalibrated(Boolean(res.video_metadata?.is_calibrated));
-      if (res.video_metadata?.pixels_per_meter) {
-        setPpmInput(String(Number(res.video_metadata.pixels_per_meter).toFixed(2)));
-      } else {
-        setPpmInput("");
-      }
-      setCalibP1(null);
-      setCalibP2(null);
-      setTrackerMethod(res.video_metadata?.tracker_method || "color_hsv");
-      setOriginMode(res.video_metadata?.origin_mode || "bottom_left");
-      setMotionModel(res.motion_classification?.predicted_category || "auto");
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -251,285 +187,138 @@ export default function VideoToPhysicsLabPage() {
   };
 
   useEffect(() => {
-    loadSampleScenario("pendulum", false);
+    void loadSample("pendulum");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleFileUpload = async (file: File) => {
+  const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadedFileName(file.name);
     setLoading(true);
-    setError(null);
-    setUploadNotice(null);
     setPlaying(false);
-    setToPhysicsRes(null);
+    setError(null);
+    setPhysicsRes(null);
+    setTargetBoxes([]);
+    setTargetPoints([]);
     setManualPoints({});
     setRoi(null);
-    setCalibP1(null);
-    setCalibP2(null);
-    setSelectedFile(file);
-    uploadedFileRef.current = file;
-    uploadedFramesRef.current = null;
-
-    const hsv = hsvBounds();
-    const sizeMB = (file.size / (1024 * 1024)).toFixed(2);
-    const shouldCompressForCloud = file.size > 3.5 * 1024 * 1024;
-
-    const analyzeViaFrames = async (packed: { framesB64: string[]; fps: number }) => {
-      uploadedFramesRef.current = packed;
-      setUploadNotice(
-        `Uploading ${packed.framesB64.length} compressed frames (${packed.fps.toFixed(1)} fps) for OpenCV analysis...`
-      );
-      const res = await apiRequest("/api/vision/analyze-frames", {
-        method: "POST",
-        body: JSON.stringify({
-          filename: file.name,
-          fps: packed.fps,
-          frames_b64: packed.framesB64,
-          tracker_method: trackerMethod,
-          motion_model: "auto",
-          origin_mode: originMode,
-          is_calibrated: false,
-          use_kalman: useKalman,
-          hsv_lower: hsv.lo,
-          hsv_upper: hsv.hi,
-        }),
-      });
-      await warmFrameCacheFromDataUrls(res.video_id, packed.framesB64);
-      setAnalysis(res);
-      setVideoId(res.video_id);
-      setFramePosIdx(0);
-      setIsCalibrated(false);
-      setPpmInput("");
-      setMotionModel("auto");
-      setUploadNotice(null);
-    };
+    setHomographyPts([]);
+    setRefBox(null);
 
     try {
-      if (shouldCompressForCloud) {
-        setUploadNotice(
-          `Compressing ${file.name} (${sizeMB} MB) client-side so it fits cleanly within cloud upload limits...`
-        );
-        const packed = await extractVideoFramesInBrowser(file);
-        if (!packed || packed.framesB64.length < 5) {
-          throw new Error(
-            `${file.name} (${sizeMB} MB) exceeds Vercel's 4.5 MB upload limit and its video codec could not be decoded in browser for compression. Convert to H.264 MP4 (< 4 MB or browser-playable) or run DYNAMIQ locally.`
-          );
-        }
-        await analyzeViaFrames(packed);
-        return;
-      }
-
       const fd = new FormData();
       fd.append("file", file);
       fd.append("tracker_method", trackerMethod);
-      fd.append("motion_model", "auto");
+      fd.append("motion_model", motionModel);
       fd.append("origin_mode", originMode);
-      fd.append("is_calibrated", "false");
       fd.append("use_kalman", String(useKalman));
-      fd.append("hsv_h_min", String(hsv.lo[0]));
-      fd.append("hsv_s_min", String(hsv.lo[1]));
-      fd.append("hsv_v_min", String(hsv.lo[2]));
-      fd.append("hsv_h_max", String(hsv.hi[0]));
-      fd.append("hsv_s_max", String(hsv.hi[1]));
-      fd.append("hsv_v_max", String(hsv.hi[2]));
+      fd.append("compensate_camera_motion", String(compensateCam));
+      fd.append("smoothing_method", smoothingMethod);
+      fd.append("is_calibrated", String(isCalibrated));
+      if (pixelsPerMeter && Number(pixelsPerMeter) > 0) fd.append("pixels_per_meter", pixelsPerMeter);
+      fd.append("camera_tilt_deg", cameraTiltDeg || "0");
+      fd.append("lens_k1", lensK1 || "0");
+      if (hsvPreset === "cyan") {
+        fd.append("hsv_h_min", "85");
+        fd.append("hsv_h_max", "115");
+      }
 
-      let res: any = null;
       try {
-        const resp = await fetch(`${API_BASE_URL}/api/vision/upload`, {
+        const res = await apiRequest("/api/vision/upload", { method: "POST", body: fd });
+        setAnalysis(res);
+        syncControlsFromResult(res);
+        setFramePosIdx(0);
+      } catch (uploadErr: any) {
+        // Fallback: browser frame extraction for oversized/serverless deployments
+        const { frames_b64, fps } = await extractBrowserFrames(file, 90);
+        const res = await apiRequest("/api/vision/analyze-frames", {
           method: "POST",
-          body: fd,
+          body: JSON.stringify({
+            filename: file.name,
+            fps,
+            frames_b64,
+            tracker_method: trackerMethod,
+            pixels_per_meter: Number(pixelsPerMeter) || 100,
+            origin_mode: originMode,
+            motion_model: motionModel,
+            use_kalman: useKalman,
+            compensate_camera_motion: compensateCam,
+            smoothing_method: smoothingMethod,
+            is_calibrated: isCalibrated,
+            camera_tilt_deg: Number(cameraTiltDeg) || 0,
+            lens_k1: Number(lensK1) || 0,
+          }),
         });
-        if (!resp.ok) {
-          const errBody = await resp.json().catch(() => ({}));
-          throw new Error(errBody.detail || `HTTP ${resp.status}`);
-        }
-        res = await resp.json();
-      } catch (directErr: any) {
-        setUploadNotice(
-          `Direct upload interrupted (${directErr?.message || "network"}); trying browser frame extraction...`
-        );
-        const packed = await extractVideoFramesInBrowser(file);
-        if (packed && packed.framesB64.length >= 5) {
-          await analyzeViaFrames(packed);
-          return;
-        }
-        throw new Error(
-          directErr?.message === "Failed to fetch"
-            ? `Upload request failed (${file.name}, ${sizeMB} MB). Cloud edge rejects raw uploads above 4.5 MB or non-H.264 codecs that browsers cannot pre-compress.`
-            : directErr?.message || "Video upload failed."
-        );
+        setAnalysis(res);
+        syncControlsFromResult(res);
+        setFramePosIdx(0);
+        if (!res?.video_id && uploadErr) throw uploadErr;
       }
-
-      if (res?.client_frames_b64 && res?.video_id) {
-        await warmFrameCacheFromMap(res.video_id, res.client_frames_b64);
-      } else {
-        const localFrames = await extractVideoFramesInBrowser(file);
-        if (localFrames && localFrames.framesB64.length >= 5 && res?.video_id) {
-          uploadedFramesRef.current = localFrames;
-          await warmFrameCacheFromDataUrls(res.video_id, localFrames.framesB64);
-        }
-      }
-      setAnalysis(res);
-      setVideoId(res.video_id);
-      setFramePosIdx(0);
-      setIsCalibrated(false);
-      setPpmInput("");
-      setMotionModel("auto");
-      setUploadNotice(null);
-    } catch (e: any) {
-      setError(e?.message || "Video upload failed.");
-      setUploadNotice(null);
+    } catch (err: any) {
+      setError(err.message);
     } finally {
       setLoading(false);
     }
   };
 
-  const reanalyzeVideo = async (
-    overrides?: Partial<{
-      calibrated: boolean;
-      p1: [number, number] | null;
-      p2: [number, number] | null;
-      roiBox: [number, number, number, number] | null;
-      manual: Record<number, [number, number]>;
-      mModel: string;
-      ppmOverride: string | null;
-    }>
-  ) => {
-    if (!videoId) return;
-    setLoading(true);
+  const triggerReanalyze = async (overrideMotion?: string) => {
+    if (!analysis?.video_id) return;
+    setReanalyzing(true);
+    setPlaying(false);
     setError(null);
-    setToPhysicsRes(null);
-    const hsv = hsvBounds();
-    const effCal = overrides?.calibrated ?? isCalibrated;
-    const effP1 = overrides?.p1 !== undefined ? overrides.p1 : calibP1;
-    const effP2 = overrides?.p2 !== undefined ? overrides.p2 : calibP2;
-    const effRoi = overrides?.roiBox !== undefined ? overrides.roiBox : roi;
-    const effManual = overrides?.manual !== undefined ? overrides.manual : manualPoints;
-    const effModel = overrides?.mModel ?? motionModel;
-    const effPpm = overrides?.ppmOverride !== undefined ? overrides.ppmOverride : ppmInput;
-    const lengthMeters = calibUnit === "cm" ? calibLengthVal / 100.0 : calibLengthVal;
-
-    const payload = {
-      tracker_method: trackerMethod,
-      motion_model: effModel,
-      is_calibrated: effCal || Boolean(effP1 && effP2),
-      pixels_per_meter: effPpm ? Number(effPpm) : null,
-      calib_point1: effP1,
-      calib_point2: effP2,
-      calib_length_m: effP1 && effP2 ? lengthMeters : null,
-      camera_tilt_deg: cameraTilt,
-      origin_mode: originMode,
-      use_kalman: useKalman,
-      hsv_lower: hsv.lo,
-      hsv_upper: hsv.hi,
-      roi: effRoi,
-      manual_points: Object.fromEntries(Object.entries(effManual).map(([k, v]) => [String(k), v])),
-    };
-
+    setPhysicsRes(null);
+    const effMotion = overrideMotion ?? motionModel;
+    if (overrideMotion) setMotionModel(overrideMotion);
     try {
-      const res = await apiRequest(`/api/vision/reanalyze/${encodeURIComponent(videoId)}`, {
+      const worldPts =
+        homographyPts.length === 4
+          ? WORLD_UNIT_SQUARE.map(([wx, wy]) => [wx * (Number(homographySideM) || 1.0), wy * (Number(homographySideM) || 1.0)])
+          : null;
+      const bodyPayload = {
+        tracker_method: trackerMethod,
+        motion_model: effMotion,
+        is_calibrated: isCalibrated || homographyPts.length === 4 || refBox !== null || (calibP1 !== null && calibP2 !== null),
+        pixels_per_meter: Number(pixelsPerMeter) > 0 ? Number(pixelsPerMeter) : null,
+        calib_point1: calibP1,
+        calib_point2: calibP2,
+        calib_length_m: Number(calibLengthM) || null,
+        homography_img_pts: homographyPts.length === 4 ? homographyPts : null,
+        homography_world_pts_m: worldPts,
+        ref_bbox_px: refBox,
+        ref_length_m: refBox ? Number(refLengthM) || 0.5 : null,
+        lens_k1: Number(lensK1) || 0,
+        camera_tilt_deg: Number(cameraTiltDeg) || 0,
+        origin_mode: originMode,
+        use_kalman: useKalman,
+        compensate_camera_motion: compensateCam,
+        smoothing_method: smoothingMethod,
+        hsv_lower: hsvPreset === "cyan" ? [85, 100, 100] : [5, 100, 100],
+        hsv_upper: hsvPreset === "cyan" ? [115, 255, 255] : [30, 255, 255],
+        roi,
+        target_boxes: targetBoxes.length > 0 ? targetBoxes : null,
+        target_points: targetPoints.length > 0 ? targetPoints : null,
+        manual_points: Object.keys(manualPoints).length > 0 ? manualPoints : null,
+      };
+      const res = await apiRequest(`/api/vision/reanalyze/${analysis.video_id}`, {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify(bodyPayload),
       });
-      if (res?.client_frames_b64) {
-        await warmFrameCacheFromMap(videoId, res.client_frames_b64);
-      }
       setAnalysis(res);
-      setIsCalibrated(Boolean(res.video_metadata?.is_calibrated));
-      if (res.video_metadata?.pixels_per_meter) {
-        setPpmInput(String(Number(res.video_metadata.pixels_per_meter).toFixed(2)));
-      }
+      syncControlsFromResult(res);
     } catch (e: any) {
-      const missingOnContainer = String(e?.message || "").includes("not found");
-      if (missingOnContainer && uploadedFramesRef.current) {
-        try {
-          const packed = uploadedFramesRef.current;
-          const res = await apiRequest("/api/vision/analyze-frames", {
-            method: "POST",
-            body: JSON.stringify({
-              filename: uploadedFileRef.current?.name || "upload.mp4",
-              fps: packed.fps,
-              frames_b64: packed.framesB64,
-              ...payload,
-            }),
-          });
-          await warmFrameCacheFromDataUrls(res.video_id, packed.framesB64);
-          setAnalysis(res);
-          setVideoId(res.video_id);
-          setIsCalibrated(Boolean(res.video_metadata?.is_calibrated));
-          if (res.video_metadata?.pixels_per_meter) {
-            setPpmInput(String(Number(res.video_metadata.pixels_per_meter).toFixed(2)));
-          }
-          return;
-        } catch (innerErr: any) {
-          setError(innerErr.message);
-          return;
-        }
-      }
-      if (missingOnContainer && uploadedFileRef.current && uploadedFileRef.current.size <= 4.0 * 1024 * 1024) {
-        try {
-          const f = uploadedFileRef.current;
-          const fd = new FormData();
-          fd.append("file", f);
-          fd.append("tracker_method", payload.tracker_method);
-          fd.append("motion_model", payload.motion_model);
-          fd.append("origin_mode", payload.origin_mode);
-          fd.append("is_calibrated", String(payload.is_calibrated));
-          if (payload.pixels_per_meter !== null && payload.pixels_per_meter !== undefined) {
-            fd.append("pixels_per_meter", String(payload.pixels_per_meter));
-          }
-          if (payload.calib_point1 && payload.calib_point2) {
-            fd.append("calib_p1_x", String(payload.calib_point1[0]));
-            fd.append("calib_p1_y", String(payload.calib_point1[1]));
-            fd.append("calib_p2_x", String(payload.calib_point2[0]));
-            fd.append("calib_p2_y", String(payload.calib_point2[1]));
-          }
-          if (payload.calib_length_m !== null && payload.calib_length_m !== undefined) {
-            fd.append("calib_length_m", String(payload.calib_length_m));
-          }
-          fd.append("camera_tilt_deg", String(payload.camera_tilt_deg));
-          fd.append("use_kalman", String(payload.use_kalman));
-          fd.append("hsv_h_min", String(payload.hsv_lower[0]));
-          fd.append("hsv_s_min", String(payload.hsv_lower[1]));
-          fd.append("hsv_v_min", String(payload.hsv_lower[2]));
-          fd.append("hsv_h_max", String(payload.hsv_upper[0]));
-          fd.append("hsv_s_max", String(payload.hsv_upper[1]));
-          fd.append("hsv_v_max", String(payload.hsv_upper[2]));
-          if (payload.roi) fd.append("roi_json", JSON.stringify(payload.roi));
-          if (payload.manual_points && Object.keys(payload.manual_points).length > 0) {
-            fd.append("manual_points_json", JSON.stringify(payload.manual_points));
-          }
-          const resp = await fetch(`${API_BASE_URL}/api/vision/upload`, { method: "POST", body: fd });
-          if (!resp.ok) {
-            const errBody = await resp.json().catch(() => ({}));
-            throw new Error(errBody.detail || `Re-analysis upload failed (${resp.status})`);
-          }
-          const res = await resp.json();
-          if (res?.client_frames_b64 && res?.video_id) {
-            await warmFrameCacheFromMap(res.video_id, res.client_frames_b64);
-          }
-          setAnalysis(res);
-          setVideoId(res.video_id);
-          setIsCalibrated(Boolean(res.video_metadata?.is_calibrated));
-          if (res.video_metadata?.pixels_per_meter) {
-            setPpmInput(String(Number(res.video_metadata.pixels_per_meter).toFixed(2)));
-          }
-          return;
-        } catch (innerErr: any) {
-          setError(innerErr.message);
-          return;
-        }
-      }
       setError(e.message);
     } finally {
-      setLoading(false);
+      setReanalyzing(false);
     }
   };
 
-  const runToPhysicsPipeline = async () => {
-    if (!videoId) return;
-    setPhysicsLoading(true);
+  const runDiscoveryBridge = async () => {
+    if (!analysis?.video_id) return;
+    setDiscovering(true);
     setError(null);
     try {
-      const res = await apiRequest(`/api/vision/to-physics/${encodeURIComponent(videoId)}`, {
+      const res = await apiRequest(`/api/vision/to-physics/${analysis.video_id}`, {
         method: "POST",
         body: JSON.stringify({
           system_id: motionModel === "auto" ? null : motionModel,
@@ -537,1655 +326,691 @@ export default function VideoToPhysicsLabPage() {
           analysis_snapshot: analysis,
         }),
       });
-      setToPhysicsRes(res);
-      if (res?.dataset_id) {
+      setPhysicsRes(res);
+      setActiveStage(5);
+
+      if (res.dataset_id) {
         saveLocalDataset({
           id: res.dataset_id,
-          name: `Vision Track: ${analysis?.video_metadata?.filename || videoId} (${res.system_id})`,
+          name: `Vision Track (${analysis.video_metadata?.filename || analysis.video_id})`,
           source_type: "vision",
           system_id: res.system_id,
-          row_count: analysis?.trajectory?.time?.length || 0,
-          columns: res.pcamd_v2?.coord_names || ["time"],
+          row_count: analysis.trajectory?.time?.length || 0,
+          created_at: new Date().toISOString(),
         });
       }
-      if (res?.pcamd_v2?.selected_summary) {
-        saveLocalRun({
-          id: `vision_run_${res.dataset_id}`,
-          run_type: "vision_pcamd_v2",
-          system_id: res.system_id,
-          metrics: res.pcamd_v2.selected_summary,
-        });
-      }
+      saveVisionHandoff({
+        video_id: res.video_id,
+        system_id: res.system_id,
+        dataset_id: res.dataset_id,
+        is_calibrated: res.is_calibrated,
+        parameters: res.estimated_parameters,
+        initial_conditions: res.estimated_initial_conditions,
+        motion_category: analysis?.motion_classification?.predicted_category,
+        pcamd_v2: res.pcamd_v2,
+        model_competition: res.model_competition,
+        theory_experiment_ai_comparison: res.theory_experiment_ai_comparison,
+        experiment_understanding: res.experiment_understanding,
+        markdown_report: res.markdown_report,
+      });
     } catch (e: any) {
       setError(e.message);
     } finally {
-      setPhysicsLoading(false);
+      setDiscovering(false);
     }
   };
 
-  const exportKinematicsCsv = () => {
-    if (!traj?.time?.length) return;
-    const cols: string[] = ["frame", "time_s", "confidence", "pixel_u", "pixel_v"];
-    if (traj.metric_units_available) cols.push("x_m", "y_m", "vx_m_s", "vy_m_s", "ax_m_s2", "ay_m_s2");
-    if (traj.theta) cols.push("theta_rad", "omega_rad_s", "alpha_rad_s2");
-    if (traj.theta1) cols.push("theta1_rad", "theta2_rad", "omega1_rad_s", "omega2_rad_s");
-    const lines = [cols.join(",")];
-    for (let i = 0; i < traj.time.length; i++) {
-      const row = [
-        traj.frame_indices?.[i] ?? i,
-        traj.time[i],
-        traj.confidence?.[i] ?? 1,
-        traj.pixel_u?.[i] ?? "",
-        traj.pixel_v?.[i] ?? "",
-      ];
-      if (traj.metric_units_available) {
-        row.push(traj.x?.[i] ?? "", traj.y?.[i] ?? "", traj.vx?.[i] ?? "", traj.vy?.[i] ?? "", traj.ax?.[i] ?? "", traj.ay?.[i] ?? "");
-      }
-      if (traj.theta) {
-        row.push(traj.theta[i] ?? "", traj.omega?.[i] ?? "", traj.alpha?.[i] ?? "");
-      }
-      if (traj.theta1) {
-        row.push(traj.theta1[i] ?? "", traj.theta2?.[i] ?? "", traj.omega1?.[i] ?? "", traj.omega2?.[i] ?? "");
-      }
-      lines.push(row.join(","));
-    }
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${videoId || "dynamiq"}_kinematics.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const frameList: number[] = useMemo(
-    () => analysis?.trajectory?.frame_indices || [],
-    [analysis?.trajectory?.frame_indices]
-  );
-  const clampedPosIdx = Math.min(framePosIdx, Math.max(0, frameList.length - 1));
-  const activeFrameIdx = frameList[clampedPosIdx] ?? 0;
-
-  useEffect(() => {
-    framePosIdxRef.current = clampedPosIdx;
-  }, [clampedPosIdx]);
-
-  useEffect(() => {
-    if (videoId) {
-      for (const k of Array.from(frameCacheRef.current.keys())) {
-        if (!k.startsWith(`${videoId}:`)) frameCacheRef.current.delete(k);
-      }
-    } else {
-      frameCacheRef.current.clear();
-    }
-    inflightFrameRef.current.clear();
-    framePosIdxRef.current = 0;
-  }, [videoId]);
-
-  const loadRawFrame = (vid: string, fIdx: number): Promise<HTMLImageElement | null> => {
-    const key = `${vid}:${fIdx}`;
-    const existing = frameCacheRef.current.get(key);
-    if (existing && existing.complete && existing.naturalWidth > 0) {
-      return Promise.resolve(existing);
-    }
-    const inflight = inflightFrameRef.current.get(key);
-    if (inflight) return inflight;
-
-    const promise = new Promise<HTMLImageElement | null>((resolve) => {
-      let attempt = 0;
-      const tryFetch = () => {
-        const img = new Image();
-        img.crossOrigin = "anonymous";
-        img.onload = () => {
-          frameCacheRef.current.set(key, img);
-          inflightFrameRef.current.delete(key);
-          resolve(img);
-        };
-        img.onerror = () => {
-          if (attempt < 1) {
-            attempt += 1;
-            window.setTimeout(tryFetch, 150);
-          } else {
-            inflightFrameRef.current.delete(key);
-            resolve(null);
-          }
-        };
-        const sep = attempt > 0 ? `&retry=${attempt}` : "";
-        img.src = `${visionFrameUrl(vid, fIdx, false, "jpg")}${sep}`;
-      };
-      tryFetch();
-    });
-    inflightFrameRef.current.set(key, promise);
-    return promise;
-  };
-
-  const renderFrameToCanvas = (img: HTMLImageElement | null, posIdx: number) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const natW = analysis?.video_metadata?.width_px || img?.naturalWidth || 640;
-    const natH = analysis?.video_metadata?.height_px || img?.naturalHeight || 480;
-    if (canvas.width !== natW) canvas.width = natW;
-    if (canvas.height !== natH) canvas.height = natH;
-
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    if (img) {
-      ctx.clearRect(0, 0, natW, natH);
-      ctx.drawImage(img, 0, 0, natW, natH);
-    }
-    if (!showOverlay) return;
-
-    const trajData = analysis?.trajectory;
-    const pu: number[] | undefined = trajData?.pixel_u;
-    const pv: number[] | undefined = trajData?.pixel_v;
-    if (pu && pv && posIdx >= 0 && posIdx < pu.length) {
-      if (posIdx >= 1) {
-        ctx.beginPath();
-        ctx.moveTo(pu[0], pv[0]);
-        for (let i = 1; i <= posIdx; i++) {
-          ctx.lineTo(pu[i], pv[i]);
-        }
-        ctx.strokeStyle = "#facc15";
-        ctx.lineWidth = 2.2;
-        ctx.stroke();
-      }
-      const cx = pu[posIdx];
-      const cy = pv[posIdx];
-      ctx.strokeStyle = "#22d3ee";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 11, 0, Math.PI * 2);
-      ctx.moveTo(cx - 14, cy);
-      ctx.lineTo(cx + 14, cy);
-      ctx.moveTo(cx, cy - 14);
-      ctx.lineTo(cx, cy + 14);
-      ctx.stroke();
-    }
-
-    const su: number[] | undefined = trajData?.secondary_pixel_u;
-    const sv: number[] | undefined = trajData?.secondary_pixel_v;
-    if (su && sv && posIdx >= 0 && posIdx < su.length) {
-      if (posIdx >= 1) {
-        ctx.beginPath();
-        ctx.moveTo(su[0], sv[0]);
-        for (let i = 1; i <= posIdx; i++) {
-          ctx.lineTo(su[i], sv[i]);
-        }
-        ctx.strokeStyle = "#f0abfc";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-      const cx2 = su[posIdx];
-      const cy2 = sv[posIdx];
-      ctx.strokeStyle = "#f5a5ff";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(cx2 - 7, cy2 - 7);
-      ctx.lineTo(cx2 + 7, cy2 + 7);
-      ctx.moveTo(cx2 - 7, cy2 + 7);
-      ctx.lineTo(cx2 + 7, cy2 - 7);
-      ctx.stroke();
-    }
-
-    if (roi) {
-      ctx.save();
-      ctx.strokeStyle = "#a78bfa";
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 4]);
-      ctx.strokeRect(roi[0], roi[1], roi[2], roi[3]);
-      ctx.restore();
-    } else if (roiFirstCorner) {
-      ctx.fillStyle = "#a78bfa";
-      ctx.beginPath();
-      ctx.arc(roiFirstCorner[0], roiFirstCorner[1], 5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    if (calibP1 && calibP2) {
-      ctx.strokeStyle = "#34d399";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(calibP1[0], calibP1[1]);
-      ctx.lineTo(calibP2[0], calibP2[1]);
-      ctx.stroke();
-      ctx.fillStyle = "#34d399";
-      for (const p of [calibP1, calibP2]) {
-        ctx.beginPath();
-        ctx.arc(p[0], p[1], 5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (calibP1) {
-      ctx.fillStyle = "#34d399";
-      ctx.beginPath();
-      ctx.arc(calibP1[0], calibP1[1], 5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const curFrameId = frameList[posIdx];
-    const manualPt = curFrameId !== undefined ? manualPoints[curFrameId] : undefined;
-    if (manualPt) {
-      ctx.strokeStyle = "#34d399";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(manualPt[0], manualPt[1], 7, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  };
-
-  useEffect(() => {
-    if (!videoId || frameList.length === 0) return;
-    let cancelled = false;
-    const fIdx = activeFrameIdx;
-    const key = `${videoId}:${fIdx}`;
-    const cached = frameCacheRef.current.get(key);
-    if (cached && cached.complete && cached.naturalWidth > 0) {
-      renderFrameToCanvas(cached, clampedPosIdx);
-    } else {
-      loadRawFrame(videoId, fIdx).then((img) => {
-        if (!cancelled && img) {
-          renderFrameToCanvas(img, clampedPosIdx);
-        }
+  const handlePromoteLiveFrames = async (payload: any) => {
+    setLoading(true);
+    setError(null);
+    setPhysicsRes(null);
+    try {
+      const res = await apiRequest("/api/vision/analyze-frames", {
+        method: "POST",
+        body: JSON.stringify({
+          filename: payload.filename,
+          fps: payload.fps,
+          frames_b64: payload.frames_b64,
+          tracker_method: payload.target_box ? "hybrid_box" : "auto_motion",
+          pixels_per_meter: payload.pixels_per_meter,
+          is_calibrated: payload.is_calibrated,
+          calib_point1: payload.calib_point1,
+          calib_point2: payload.calib_point2,
+          calib_length_m: payload.calib_length_m,
+          target_boxes: payload.target_box ? [payload.target_box] : null,
+          compensate_camera_motion: true,
+          smoothing_method: "savgol",
+        }),
       });
+      setAnalysis(res);
+      syncControlsFromResult(res);
+      setWorkspaceMode("video");
+      setActiveStage(1);
+      setFramePosIdx(0);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
     }
-    for (let offset = 1; offset <= 3; offset++) {
-      const pf = frameList[(clampedPosIdx + offset) % frameList.length];
-      if (pf !== undefined) void loadRawFrame(videoId, pf);
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    videoId,
-    activeFrameIdx,
-    clampedPosIdx,
-    showOverlay,
-    analysis,
-    calibP1,
-    calibP2,
-    roi,
-    roiFirstCorner,
-    manualPoints,
-  ]);
+  };
+
+  // Synchronized frame playback timer
+  const traj = analysis?.trajectory;
+  const frameIndices: number[] = traj?.frame_indices || [];
+  const totalTrackedFrames = frameIndices.length;
 
   useEffect(() => {
-    if (!playing || !videoId || frameList.length <= 1) return;
-    let cancelled = false;
-    let timeoutId: number | null = null;
-    const fpsUsed = Math.max(1, Math.min(60, analysis?.video_metadata?.fps_used || 30));
-    const frameIntervalMs = Math.max(12, Math.round(1000 / (fpsUsed * playbackSpeed)));
+    if (!playing || totalTrackedFrames <= 1) return;
+    const stepMs = Math.max(40, Math.round(1000 / Math.min(30, analysis?.video_metadata?.fps_used || 20)));
+    const t = window.setInterval(() => {
+      setFramePosIdx((prev) => (prev + 1) % totalTrackedFrames);
+    }, stepMs);
+    return () => window.clearInterval(t);
+  }, [playing, totalTrackedFrames, analysis?.video_metadata?.fps_used]);
 
-    const advanceLoop = async () => {
-      const started = performance.now();
-      const nextPos = (framePosIdxRef.current + 1) % frameList.length;
-      const nextFrameIdx = frameList[nextPos];
-      for (let ahead = 1; ahead <= 4; ahead++) {
-        const pf = frameList[(nextPos + ahead) % frameList.length];
-        if (pf !== undefined) void loadRawFrame(videoId, pf);
-      }
-      await loadRawFrame(videoId, nextFrameIdx);
-      if (cancelled) return;
-      const elapsed = performance.now() - started;
-      const remaining = Math.max(0, frameIntervalMs - elapsed);
-      timeoutId = window.setTimeout(() => {
-        if (cancelled) return;
-        framePosIdxRef.current = nextPos;
-        setFramePosIdx(nextPos);
-        void advanceLoop();
-      }, remaining);
-    };
+  const currentFrameIdx = frameIndices[Math.min(framePosIdx, Math.max(0, totalTrackedFrames - 1))] ?? 0;
+  const currentTime = traj?.time?.[Math.min(framePosIdx, Math.max(0, totalTrackedFrames - 1))] ?? 0;
+  const clientFramesB64: string[] | undefined = analysis?.client_frames_b64;
+  const frameImgSrc =
+    clientFramesB64 && clientFramesB64[framePosIdx]
+      ? clientFramesB64[framePosIdx]
+      : analysis?.video_id
+      ? `${API_BASE_URL}/api/vision/frame/${analysis.video_id}/${currentFrameIdx}?show_overlay=${showOverlay ? "true" : "false"}&fmt=jpeg`
+      : null;
 
-    void advanceLoop();
-    return () => {
-      cancelled = true;
-      if (timeoutId !== null) window.clearTimeout(timeoutId);
-    };
-  }, [playing, playbackSpeed, videoId, frameList, analysis?.video_metadata?.fps_used]);
+  const vidW = analysis?.video_metadata?.width_px || 640;
+  const vidH = analysis?.video_metadata?.height_px || 480;
 
-  const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!canvasRef.current || !analysis?.video_metadata) return;
-    const rect = canvasRef.current.getBoundingClientRect();
-    const natW = analysis.video_metadata.width_px || canvasRef.current.width || 640;
-    const natH = analysis.video_metadata.height_px || canvasRef.current.height || 480;
-    const u = Math.max(0, Math.min(natW, ((e.clientX - rect.left) / rect.width) * natW));
-    const v = Math.max(0, Math.min(natH, ((e.clientY - rect.top) / rect.height) * natH));
-    const pt: [number, number] = [Number(u.toFixed(1)), Number(v.toFixed(1))];
+  const getVideoPxCoords = (e: React.MouseEvent<HTMLDivElement>): [number, number] => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return [((e.clientX - rect.left) / rect.width) * vidW, ((e.clientY - rect.top) / rect.height) * vidH];
+  };
 
-    if (canvasTool === "calibrate_2pt") {
+  const handleVideoMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (canvasTool === "inspect") return;
+    const [px, py] = getVideoPxCoords(e);
+    if (canvasTool === "ruler") {
       if (!calibP1 || (calibP1 && calibP2)) {
-        setCalibP1(pt);
+        setCalibP1([px, py]);
         setCalibP2(null);
       } else {
-        setCalibP2(pt);
-        setIsCalibrated(true);
-        reanalyzeVideo({ calibrated: true, p1: calibP1, p2: pt });
-        setCanvasTool("inspect");
+        setCalibP2([px, py]);
+        const pxDist = Math.hypot(px - calibP1[0], py - calibP1[1]);
+        const mLen = Number(calibLengthM) || 1.0;
+        if (pxDist > 5) {
+          setPixelsPerMeter((pxDist / mLen).toFixed(2));
+          setIsCalibrated(true);
+        }
       }
-    } else if (canvasTool === "set_roi") {
-      if (!roiFirstCorner) {
-        setRoiFirstCorner(pt);
+      return;
+    }
+    if (canvasTool === "homography") {
+      setHomographyPts((prev) => (prev.length >= 4 ? [[px, py]] : [...prev, [px, py]]));
+      if (homographyPts.length === 3) setIsCalibrated(true);
+      return;
+    }
+    if (canvasTool === "manual_fix") {
+      setManualPoints((prev) => ({ ...prev, [String(currentFrameIdx)]: [px, py] }));
+      return;
+    }
+    setBoxDragStart([px, py]);
+  };
+
+  const handleVideoMouseUp = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!boxDragStart) return;
+    const [x1, y1] = boxDragStart;
+    const [x2, y2] = getVideoPxCoords(e);
+    setBoxDragStart(null);
+    const dx = Math.abs(x2 - x1);
+    const dy = Math.abs(y2 - y1);
+
+    if (canvasTool === "multi_target") {
+      if (dx > 12 && dy > 12) {
+        const bx: [number, number, number, number] = [Math.round(Math.min(x1, x2)), Math.round(Math.min(y1, y2)), Math.round(dx), Math.round(dy)];
+        setTargetBoxes((prev) => [...prev.slice(-3), bx]);
+        setTrackerMethod(targetBoxes.length >= 1 ? "multi_object" : "hybrid_box");
       } else {
-        const rx = Math.round(Math.min(roiFirstCorner[0], pt[0]));
-        const ry = Math.round(Math.min(roiFirstCorner[1], pt[1]));
-        const rw = Math.max(12, Math.round(Math.abs(pt[0] - roiFirstCorner[0])));
-        const rh = Math.max(12, Math.round(Math.abs(pt[1] - roiFirstCorner[1])));
-        const box: [number, number, number, number] = [rx, ry, rw, rh];
-        setRoi(box);
-        setRoiFirstCorner(null);
-        setCanvasTool("inspect");
-        reanalyzeVideo({ roiBox: box });
+        setTargetPoints((prev) => [...prev.slice(-3), [x2, y2]]);
+        setTrackerMethod(targetPoints.length >= 1 ? "multi_object" : "hybrid_box");
       }
-    } else if (canvasTool === "manual_point") {
-      const nextMap = { ...manualPoints, [activeFrameIdx]: pt };
-      setManualPoints(nextMap);
-      reanalyzeVideo({ manual: nextMap });
+      return;
+    }
+    if (dx < 8 || dy < 8) return;
+    const rectBox: [number, number, number, number] = [Math.round(Math.min(x1, x2)), Math.round(Math.min(y1, y2)), Math.round(dx), Math.round(dy)];
+    if (canvasTool === "roi") setRoi(rectBox);
+    if (canvasTool === "ref_box") {
+      setRefBox(rectBox);
+      const pxSpan = Math.max(rectBox[2], rectBox[3]);
+      const rm = Number(refLengthM) || 0.5;
+      if (pxSpan > 5) {
+        setPixelsPerMeter((pxSpan / rm).toFixed(2));
+        setIsCalibrated(true);
+      }
     }
   };
 
-  const downloadMarkdownReport = () => {
-    if (!toPhysicsRes?.markdown_report) return;
-    const blob = new Blob([toPhysicsRes.markdown_report], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${videoId || "dynamiq"}_video_physics_report.md`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const copyMarkdownReport = async () => {
-    if (!toPhysicsRes?.markdown_report) return;
-    try {
-      await navigator.clipboard.writeText(toPhysicsRes.markdown_report);
-      setCopiedReport(true);
-      window.setTimeout(() => setCopiedReport(false), 1600);
-    } catch {
-      // ignore clipboard errors
+  // Bidirectional plot-to-video frame jump on Plotly point click
+  const handlePlotPointClick = (pt: { x: number | string; y: number; pointIndex: number }) => {
+    if (!traj?.time?.length) return;
+    if (chartTab === "trajectory") {
+      if (pt.pointIndex >= 0 && pt.pointIndex < traj.time.length) {
+        setPlaying(false);
+        setFramePosIdx(pt.pointIndex);
+      }
+      return;
     }
+    const tx = Number(pt.x);
+    if (!Number.isFinite(tx)) return;
+    let bestIdx = 0;
+    let bestErr = Number.POSITIVE_INFINITY;
+    traj.time.forEach((tv: number, i: number) => {
+      const err = Math.abs(tv - tx);
+      if (err < bestErr) {
+        bestErr = err;
+        bestIdx = i;
+      }
+    });
+    setPlaying(false);
+    setFramePosIdx(bestIdx);
   };
 
-  const vmeta = analysis?.video_metadata;
-  const mc = analysis?.motion_classification;
-  const traj = analysis?.trajectory;
-  const pinf = analysis?.parameter_inference;
   const metricOk = Boolean(traj?.metric_units_available);
+  const posXKey = metricOk ? "x" : "pixel_u";
+  const posYKey = metricOk ? "y" : "pixel_v";
+  const velXKey = metricOk ? "vx" : "vx_px_s";
+  const velYKey = metricOk ? "vy" : "vy_px_s";
+  const accXKey = metricOk ? "ax" : "ax_px_s2";
+  const accYKey = metricOk ? "ay" : "ay_px_s2";
+  const unitPos = metricOk ? "m" : "px";
+  const unitVel = metricOk ? "m/s" : "px/s";
+  const unitAcc = metricOk ? "m/s^2" : "px/s^2";
 
-  const curTime = traj?.time?.[clampedPosIdx] ?? 0;
-  const curU = traj?.pixel_u?.[clampedPosIdx];
-  const curV = traj?.pixel_v?.[clampedPosIdx];
-  const curX = traj?.x?.[clampedPosIdx];
-  const curY = traj?.y?.[clampedPosIdx];
-  const curConf = traj?.confidence?.[clampedPosIdx];
-
-  // Phase portrait coordinates & active marker
-  const phaseData = useMemo(() => {
-    if (!traj) return null;
-    if (traj.theta && traj.omega) {
-      return {
-        title: "Angular Phase Portrait (θ vs ω)",
-        xLabel: "θ (rad)",
-        yLabel: "ω (rad/s)",
-        x: traj.theta as number[],
-        y: traj.omega as number[],
-        color: "#22d3ee",
-        activeX: traj.theta[clampedPosIdx],
-        activeY: traj.omega[clampedPosIdx],
-      };
-    }
-    const px = (metricOk ? traj.x : traj.pixel_u) as number[] | undefined;
-    const vx = (metricOk ? traj.vx : traj.vx_px_s) as number[] | undefined;
-    if (!px || !vx) return null;
-    return {
-      title: metricOk ? "Horizontal Phase Space (x vs vx)" : "Image-Plane Phase Space (u vs vu)",
-      xLabel: metricOk ? "x (m)" : "u (px)",
-      yLabel: metricOk ? "vx (m/s)" : "vu (px/s)",
-      x: px,
-      y: vx,
-      color: "#34d399",
-      activeX: px[clampedPosIdx],
-      activeY: vx[clampedPosIdx],
-    };
-  }, [traj, metricOk, clampedPosIdx]);
-
-  // Residual error between observed track & PCAMD 2.0 discovered rollout
-  const discoveryResiduals = useMemo(() => {
-    const p2 = toPhysicsRes?.pcamd_v2;
-    if (!p2?.stage_data) return null;
-    const coord0 = p2.coord_names?.[0];
-    if (!coord0) return null;
-    const tArr: number[] = p2.stage_data.time || [];
-    const obsArr: number[] = p2.stage_data.smooth_q?.[coord0] || [];
-    const predArr: number[] = p2.stage_data.rollout_q?.[coord0] || [];
-    if (!tArr.length || obsArr.length !== predArr.length) return null;
-    const errArr = obsArr.map((o, idx) => o - predArr[idx]);
-    const rmse = Math.sqrt(errArr.reduce((s, v) => s + v * v, 0) / Math.max(1, errArr.length));
-    return { coord0, tArr, obsArr, predArr, errArr, rmse };
-  }, [toPhysicsRes]);
-
-  const pipelineStages = [
-    { step: "01", label: "Load Video", done: Boolean(videoId && analysis) },
-    {
-      step: "02",
-      label: "Track & Classify",
-      done: Boolean(mc?.predicted_category && vmeta?.tracked_frames > 0),
-    },
-    {
-      step: "03",
-      label: metricOk ? "Calibrated (SI)" : traj?.theta ? "Angular Active" : "Calibrate Scale",
-      done: metricOk || Boolean(traj?.theta),
-    },
-    { step: "04", label: "Kinematics & Phase", done: Boolean(traj?.time?.length > 2) },
-    { step: "05", label: "PCAMD 2.0 & Answer", done: Boolean(toPhysicsRes) },
-  ];
+  const curTrajX = traj?.[posXKey]?.[Math.min(framePosIdx, Math.max(0, totalTrackedFrames - 1))];
+  const curTrajY = traj?.[posYKey]?.[Math.min(framePosIdx, Math.max(0, totalTrackedFrames - 1))];
+  const trkEval = analysis?.tracking_evaluation || {};
+  const est = analysis?.parameter_inference?.estimated || {};
 
   return (
     <div className="space-y-5">
-      {/* Editorial Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      {/* Header & Workspace Mode Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="sci-eyebrow mb-1">OpenCV Computer Vision → Equation Discovery</div>
-          <h1
-            style={{ color: "var(--text-primary)" }}
-            className="font-heading text-2xl font-semibold flex items-center gap-2.5"
-          >
-            <Video className="h-5 w-5 text-cyan-400" />
-            Intelligent Video-to-Physics Analysis Lab
+          <h1 className="text-xl font-bold text-white flex items-center gap-2">
+            <Camera className="h-5 w-5 text-cyan-400" />
+            DYNAMIQ 2.0 — Intelligent Video-to-Physics Laboratory
           </h1>
-          <p style={{ color: "var(--text-muted)" }} className="text-xs mt-1 max-w-3xl">
-            Drop any real experiment video (MP4/AVI/MOV), inspect live frame telemetry, calibrate scale with the 2-point ruler, explore synced phase portraits, and synthesize verified governing equations via PCAMD 2.0.
+          <p className="text-xs text-slate-400 mt-1">
+            Automatic experiment understanding, color-independent multi-object tracking, 4-point homography calibration, model competition & live camera capture.
           </p>
         </div>
-
-        {analysis && (
-          <ExplainWithAssistantButton
-            systemId={toPhysicsRes?.system_id || undefined}
-            question="Summarize the tracked video motion classification, calibration state, uncertainties, estimated parameters, and discovered physical equations."
-            contextPayload={{
-              vision: analysis,
-              pcamd_v2: toPhysicsRes?.pcamd_v2,
-              validation: toPhysicsRes?.validation,
-            }}
-          />
-        )}
-      </div>
-
-      {/* 5-Stage Interactive Progress Stepper */}
-      <div className="sci-panel p-3 grid grid-cols-2 sm:grid-cols-5 gap-2">
-        {pipelineStages.map((st) => (
-          <div
-            key={st.step}
-            className={`rounded-xl px-3 py-2 flex items-center gap-2.5 border transition-colors ${
-              st.done ? "sci-pill-pass" : "sci-subsurface"
-            }`}
-          >
-            <span className="font-mono text-[10px] font-bold opacity-80">{st.step}</span>
-            <span className="text-xs font-medium truncate">{st.label}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950/70 p-0.5 text-xs">
+            <button
+              onClick={() => setWorkspaceMode("video")}
+              className={`px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 ${
+                workspaceMode === "video" ? "bg-cyan-500/20 text-cyan-200 border border-cyan-500/40" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              <Film className="h-3.5 w-3.5" /> Video Experiment Lab
+            </button>
+            <button
+              onClick={() => setWorkspaceMode("live")}
+              className={`px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 ${
+                workspaceMode === "live" ? "bg-emerald-500/20 text-emerald-200 border border-emerald-500/40" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              <Camera className="h-3.5 w-3.5" /> Live Camera Physics Mode
+            </button>
           </div>
-        ))}
-      </div>
-
-      {/* Upload Studio + Tracker Configuration */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Interactive Drag-and-Drop Video Upload Studio */}
-        <div className="lg:col-span-5 sci-panel p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="sci-eyebrow">1. Experiment Video Input</span>
-            {vmeta?.filename && (
-              <span className="sci-pill-info rounded-full px-2.5 py-0.5 font-mono text-[10px] truncate max-w-[200px]">
-                {vmeta.filename}
-              </span>
-            )}
-          </div>
-
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDragging(true);
-            }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setIsDragging(false);
-              const f = e.dataTransfer.files?.[0];
-              if (f) handleFileUpload(f);
-            }}
-            onClick={() => fileInputRef.current?.click()}
-            className={`sci-dropzone cursor-pointer px-4 py-4 flex items-center justify-between gap-3 ${
-              isDragging ? "sci-dropzone-active scale-[1.01]" : ""
-            }`}
-          >
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".mp4,.avi,.mov,.mkv,.webm"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0] || null;
-                if (f) handleFileUpload(f);
-              }}
+          {analysis && workspaceMode === "video" && (
+            <ExplainWithAssistantButton
+              systemId={physicsRes?.system_id || analysis?.motion_classification?.predicted_category}
+              question="Audit the automatic experiment understanding, tracking accuracy, physical model competition, and theory vs experiment vs AI discrepancies."
+              contextPayload={{ vision: analysis, physics_discovery: physicsRes }}
             />
-            <div className="flex items-center gap-3 min-w-0">
-              <div
-                style={{ backgroundColor: "var(--bg-surface-2)", borderColor: "var(--border-subtle)" }}
-                className="h-10 w-10 rounded-xl border flex items-center justify-center shrink-0"
-              >
-                <Upload className="h-4.5 w-4.5 text-cyan-400" />
-              </div>
-              <div className="min-w-0">
-                <div style={{ color: "var(--text-primary)" }} className="text-xs font-semibold truncate">
-                  {selectedFile
-                    ? `${selectedFile.name} (${(selectedFile.size / (1024 * 1024)).toFixed(2)} MB)`
-                    : "Drop video file here or click to browse"}
-                </div>
-                <div style={{ color: "var(--text-muted)" }} className="text-[11px] truncate">
-                  MP4, AVI, MOV, WebM • Auto-compresses &gt;3.5 MB in browser
-                </div>
-              </div>
-            </div>
-            {selectedFile && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleFileUpload(selectedFile);
-                }}
-                disabled={loading}
-                className="sci-btn-primary py-1.5 px-3 text-xs"
-              >
-                {loading ? "Analyzing..." : "Re-Upload"}
-              </button>
-            )}
-          </div>
-
-          {uploadNotice && (
-            <div className="sci-pill-info rounded-xl px-3 py-2 text-[11px] font-mono flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-cyan-400 animate-ping shrink-0" />
-              <span>{uploadNotice}</span>
-            </div>
           )}
+        </div>
+      </div>
 
-          <div className="space-y-1.5">
-            <div className="sci-eyebrow">Synthetic ODE Calibration Library</div>
-            <div className="flex flex-wrap gap-1.5">
+      {error && (
+        <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200">{error}</div>
+      )}
+
+      {workspaceMode === "live" ? (
+        <LivePhysicsPanel onPromoteFramesToVision={handlePromoteLiveFrames} />
+      ) : (
+        <>
+          {/* Sample Library & Upload Ribbon */}
+          <div className="sci-panel p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <input ref={fileInputRef} type="file" accept=".mp4,.avi,.mov,.mkv,.webm,video/*" onChange={handleUploadFile} className="hidden" />
+                <button onClick={() => fileInputRef.current?.click()} disabled={loading} className="sci-btn-primary text-xs">
+                  <Upload className="h-3.5 w-3.5" />
+                  {loading ? "Analyzing Video..." : uploadedFileName ? `Uploaded: ${uploadedFileName}` : "Upload Physics Video (MP4 / AVI / MOV)"}
+                </button>
+                <span className="text-[11px] text-slate-500">or benchmark on synthetic test videos:</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  ["pendulum", "Pendulum"],
+                  ["projectile", "Projectile"],
+                  ["spring_mass", "Spring-Mass"],
+                  ["double_pendulum", "Double Pendulum"],
+                  ["rotational", "Rotational Rotor"],
+                  ["bouncing_ball", "Bouncing Ball (Silver)"],
+                  ["collision", "2-Disc Collision"],
+                ].map(([sc, label]) => (
+                  <button key={sc} onClick={() => loadSample(sc)} disabled={loading} className="sci-btn-secondary text-[11px] py-1 px-2.5">
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 6 Internal Workflow Stage Pills */}
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-800/80 pt-3 text-[11px]">
               {[
-                { id: "pendulum", label: "Pendulum" },
-                { id: "projectile", label: "Projectile" },
-                { id: "spring_mass", label: "Spring-Mass" },
-                { id: "double_pendulum", label: "Double Pendulum" },
-                { id: "rotational", label: "Rotational Rotor" },
-              ].map((sc) => (
+                [1, "1. Experiment Understanding"],
+                [2, "2. Universal Tracking"],
+                [3, "3. Calibration & Audit"],
+                [4, "4. Reconstruction & Math"],
+                [5, "5. Model Competition & AI"],
+                [6, "6. Validation & Report"],
+              ].map(([stNum, stLbl]) => (
                 <button
-                  key={sc.id}
-                  type="button"
-                  onClick={() => loadSampleScenario(sc.id, true)}
-                  disabled={loading}
-                  className="sci-btn-secondary py-1 px-2.5 text-[11px]"
+                  key={stNum}
+                  onClick={() => setActiveStage(Number(stNum))}
+                  className={`px-2.5 py-1 rounded-full border transition ${
+                    activeStage === stNum
+                      ? "bg-cyan-500/20 border-cyan-500/50 text-cyan-200 font-semibold"
+                      : "border-slate-800 text-slate-400 hover:text-white"
+                  }`}
                 >
-                  {sc.label}
+                  {stLbl}
                 </button>
               ))}
             </div>
           </div>
-        </div>
 
-        {/* Tracking, Motion Confirmation & Spatial Calibration Controls */}
-        <div className="lg:col-span-7 sci-panel p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="sci-eyebrow">2. Tracker &amp; Spatial Calibration Controls</span>
-            <div className="flex items-center gap-2">
-              {(roi || calibP1 || Object.keys(manualPoints).length > 0) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRoi(null);
-                    setRoiFirstCorner(null);
-                    setCalibP1(null);
-                    setCalibP2(null);
-                    setManualPoints({});
-                    setIsCalibrated(false);
-                    setPpmInput("");
-                    reanalyzeVideo({
-                      calibrated: false,
-                      p1: null,
-                      p2: null,
-                      roiBox: null,
-                      manual: {},
-                      ppmOverride: null,
-                    });
-                  }}
-                  disabled={loading}
-                  className="sci-btn-secondary py-1 px-2.5 text-xs"
-                >
-                  <Eraser className="h-3.5 w-3.5" />
-                  Clear Overrides
-                </button>
+          {analysis && (
+            <>
+              {/* Stage 1: Automatic Experiment Understanding */}
+              {(activeStage === 1 || activeStage === 6) && (
+                <UnderstandingPanel
+                  understanding={physicsRes?.experiment_understanding || analysis.experiment_understanding}
+                  onSelectCategory={(cat) => void triggerReanalyze(cat)}
+                />
               )}
-              <button
-                type="button"
-                onClick={() => reanalyzeVideo()}
-                disabled={!videoId || loading}
-                className="sci-btn-primary py-1.5 px-3.5 text-xs"
-              >
-                {loading ? "Processing..." : "Re-Analyze Track"}
-              </button>
-            </div>
-          </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div>
-              <label className="sci-metric-label">Tracking Algorithm</label>
-              <select
-                value={trackerMethod}
-                onChange={(e) => setTrackerMethod(e.target.value)}
-                className="sci-input w-full text-xs"
-              >
-                <option value="color_hsv">HSV Color Tracker</option>
-                <option value="dual_color">Dual-Bob Color (2x)</option>
-                <option value="motion_mog2">Background Sub. (MOG2)</option>
-                <option value="optical_flow">Lucas-Kanade Optical Flow</option>
-              </select>
-            </div>
-            <div>
-              <label className="sci-metric-label">Motion Category</label>
-              <select
-                value={motionModel}
-                onChange={(e) => setMotionModel(e.target.value)}
-                className="sci-input w-full text-xs"
-              >
-                <option value="auto">Auto-Classify Motion</option>
-                <option value="projectile">Projectile Motion</option>
-                <option value="pendulum">Simple Pendulum</option>
-                <option value="oscillator">Spring-Mass / Damped</option>
-                <option value="double_pendulum">Double Pendulum</option>
-                <option value="rotational_motion">Rotational Motion</option>
-                <option value="general">Other / Unknown (No Force)</option>
-              </select>
-            </div>
-            <div>
-              <label className="sci-metric-label">Origin Convention</label>
-              <select
-                value={originMode}
-                onChange={(e) => setOriginMode(e.target.value)}
-                className="sci-input w-full text-xs"
-              >
-                <option value="bottom_left">Bottom-Left</option>
-                <option value="top_center">Top-Center Pivot</option>
-                <option value="first_frame">First Frame</option>
-              </select>
-            </div>
-            <div>
-              <label className="sci-metric-label">HSV Marker Preset</label>
-              <select
-                value={hsvPreset}
-                onChange={(e) => setHsvPreset(e.target.value as any)}
-                className="sci-input w-full text-xs"
-              >
-                <option value="orange">Amber / Orange Marker</option>
-                <option value="cyan">Cyan / Blue Marker</option>
-              </select>
-            </div>
-          </div>
+              {/* Core Interactive Stage: Video Player + Synchronized Plots + Controls */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                {/* Left: Video Frame Player + Interactive Overlay Tools */}
+                <div className="lg:col-span-6 sci-panel p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-white">
+                      Tracked Video & Calibration Viewport{" "}
+                      <span className="font-mono text-[10px] text-cyan-300">
+                        ({vidW}x{vidH} @ {Number(analysis.video_metadata?.fps_used || 30).toFixed(1)}fps)
+                      </span>
+                    </span>
+                    <span className={`rounded px-2 py-0.5 text-[10px] font-mono ${
+                      metricOk ? "bg-emerald-950/60 text-emerald-300 border border-emerald-500/40" : "bg-amber-950/60 text-amber-300 border border-amber-500/40"
+                    }`}>
+                      {metricOk ? `CALIBRATED (${analysis.video_metadata?.calibration_source})` : "UNCALIBRATED (PIXELS ONLY)"}
+                    </span>
+                  </div>
 
-          <div
-            style={{ borderColor: "var(--border-subtle)" }}
-            className="flex flex-wrap items-center gap-4 pt-2.5 border-t text-xs"
-          >
-            <label className="flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={useKalman}
-                onChange={(e) => setUseKalman(e.target.checked)}
-                className="accent-cyan-400"
-              />
-              <span>Kalman Filter Smoothing</span>
-            </label>
-            <label className="flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={isCalibrated}
-                onChange={(e) => setIsCalibrated(e.target.checked)}
-                className="accent-emerald-400"
-              />
-              <span>Calibrated Scale Active</span>
-            </label>
-            <div className="flex items-center gap-1.5">
-              <span style={{ color: "var(--text-muted)" }}>px/m:</span>
-              <input
-                type="number"
-                step="0.5"
-                placeholder="Uncal."
-                value={ppmInput}
-                onChange={(e) => {
-                  setPpmInput(e.target.value);
-                  if (Number(e.target.value) > 0) setIsCalibrated(true);
-                }}
-                className="sci-input w-24 text-xs font-mono"
-              />
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span style={{ color: "var(--text-muted)" }}>Tilt (deg):</span>
-              <input
-                type="number"
-                step="1"
-                value={cameraTilt}
-                onChange={(e) => setCameraTilt(Number(e.target.value))}
-                className="sci-input w-16 text-xs font-mono"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {error && <div className="sci-pill-fail rounded-xl px-3.5 py-2.5 text-xs">{error}</div>}
-
-      {analysis && videoId && (
-        <>
-          {/* Classification + Strict Calibration Honesty Audit */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-6 sci-panel p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="sci-eyebrow">Automatic Motion Classification</span>
-                <span className="sci-pill-info rounded-full px-2.5 py-0.5 text-[11px] font-mono">
-                  Confidence: {(Number(mc?.confidence || 0) * 100).toFixed(0)}%
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span
-                  style={{ color: "var(--text-primary)" }}
-                  className="font-heading text-lg font-semibold capitalize"
-                >
-                  {(mc?.predicted_category || "unknown").replace(/_/g, " ")}
-                </span>
-                {mc?.requires_confirmation && (
-                  <span className="sci-pill-warn inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px]">
-                    <AlertTriangle className="h-3 w-3" /> Manual Confirmation Recommended
-                  </span>
-                )}
-              </div>
-              <ul style={{ color: "var(--text-secondary)" }} className="text-xs space-y-1">
-                {(mc?.supporting_evidence || []).map((ev: string, i: number) => (
-                  <li key={i}>• {ev}</li>
-                ))}
-              </ul>
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {(mc?.alternatives || []).map((alt: any) => (
-                  <span key={alt.category} className="sci-metric px-2 py-0.5 text-[10.5px] font-mono">
-                    {alt.category}: {(Number(alt.score) * 100).toFixed(0)}%
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div className="lg:col-span-6 sci-panel p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="sci-eyebrow">Video Inspection &amp; Calibration Audit</span>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-mono ${
-                    metricOk ? "sci-pill-pass" : "sci-pill-warn"
-                  }`}
-                >
-                  {metricOk ? `CALIBRATED (${Number(vmeta.pixels_per_meter).toFixed(1)} px/m)` : "UNCALIBRATED (PIXEL UNITS ONLY)"}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <div className="sci-metric">
-                  <span className="sci-metric-label">Resolution / FPS</span>
-                  <span className="sci-metric-value text-xs">
-                    {vmeta.width_px}x{vmeta.height_px} · {Number(vmeta.fps_used).toFixed(1)}
-                  </span>
-                </div>
-                <div className="sci-metric">
-                  <span className="sci-metric-label">Tracked Frames</span>
-                  <span className="sci-metric-value text-emerald-400">
-                    {vmeta.tracked_frames}/{vmeta.total_frames_read}
-                  </span>
-                </div>
-                <div className="sci-metric">
-                  <span className="sci-metric-label">Occlusion Bridges</span>
-                  <span className="sci-metric-value text-amber-400">{vmeta.recovered_occlusion_frames}</span>
-                </div>
-                <div className="sci-metric">
-                  <span className="sci-metric-label">Quality</span>
-                  <span className="sci-metric-value text-cyan-400 capitalize">{vmeta.quality?.label || "ok"}</span>
-                </div>
-              </div>
-              {!metricOk && (
-                <div className="sci-pill-warn rounded-xl px-3 py-2 text-[11px]">
-                  Pixel velocities (<code className="font-mono">px/s</code>) cannot be reported as m/s or gravity <em>g</em> until you click <strong>2-Point Ruler</strong> below and trace a reference length.
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Interactive Canvas Studio + Extracted Quantities */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-7 sci-panel p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="sci-segment">
-                  {[
-                    { id: "inspect", label: "Inspect", icon: Video },
-                    { id: "calibrate_2pt", label: "2-Point Ruler", icon: Ruler },
-                    { id: "set_roi", label: "Set ROI", icon: SquareDashed },
-                    { id: "manual_point", label: "Manual Fix", icon: Crosshair },
-                  ].map((tool) => {
-                    const Icon = tool.icon;
-                    return (
+                  {/* Annotation / Calibration Toolbar */}
+                  <div className="flex flex-wrap gap-1.5 text-[11px]">
+                    {[
+                      ["inspect", "Inspect", MousePointer2],
+                      ["multi_target", "Click/Box Object(s)", Target],
+                      ["ruler", "2-Pt Ruler", Ruler],
+                      ["homography", "4-Pt Homography", Grid],
+                      ["ref_box", "Ref Object Scale", Square],
+                      ["roi", "Crop ROI", Focus],
+                      ["manual_fix", "Manual Frame Fix", Activity],
+                    ].map(([toolKey, lbl, Icon]: any) => (
                       <button
-                        key={tool.id}
-                        type="button"
-                        onClick={() => setCanvasTool(tool.id as CanvasTool)}
-                        className={`sci-segment-btn ${
-                          canvasTool === tool.id ? "sci-segment-btn-active" : ""
+                        key={toolKey}
+                        onClick={() => setCanvasTool(toolKey)}
+                        className={`px-2 py-1 rounded border inline-flex items-center gap-1 ${
+                          canvasTool === toolKey ? "bg-cyan-500/20 border-cyan-500/50 text-cyan-200" : "border-slate-800 text-slate-400 hover:text-white"
                         }`}
                       >
-                        <Icon className="h-3.5 w-3.5" />
-                        {tool.label}
+                        <Icon className="h-3 w-3" /> {lbl}
                       </button>
-                    );
-                  })}
-                </div>
-                <label className="flex items-center gap-1.5 text-xs cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showOverlay}
-                    onChange={(e) => setShowOverlay(e.target.checked)}
-                    className="accent-cyan-400"
-                  />
-                  Overlay Trail
-                </label>
-              </div>
+                    ))}
+                  </div>
 
-              {canvasTool === "calibrate_2pt" && (
-                <div className="sci-pill-pass rounded-xl flex flex-wrap items-center gap-2 px-3 py-2 text-xs">
-                  <span className="font-semibold">Known Reference Length:</span>
-                  <input
-                    type="number"
-                    step="0.05"
-                    min="0.01"
-                    value={calibLengthVal}
-                    onChange={(e) => setCalibLengthVal(Number(e.target.value))}
-                    className="sci-input w-20 text-xs font-mono"
-                  />
-                  <select
-                    value={calibUnit}
-                    onChange={(e) => setCalibUnit(e.target.value as any)}
-                    className="sci-input w-16 text-xs"
-                  >
-                    <option value="m">m</option>
-                    <option value="cm">cm</option>
-                  </select>
-                  <span>
-                    {calibP1
-                      ? `P1=(${calibP1[0]}, ${calibP1[1]}) — Click Point B on video`
-                      : "Click Point A on known reference object"}
-                  </span>
-                </div>
-              )}
-
-              {canvasTool === "set_roi" && (
-                <div className="sci-pill-info rounded-xl px-3 py-2 text-xs">
-                  {roiFirstCorner
-                    ? `Top-left (${roiFirstCorner[0]}, ${roiFirstCorner[1]}) locked — Click opposite corner`
-                    : "Click top-left corner of Region of Interest (ROI)"}
-                </div>
-              )}
-
-              {canvasTool === "manual_point" && (
-                <div className="sci-pill-warn rounded-xl px-3 py-2 text-xs">
-                  Click anywhere on Frame #{activeFrameIdx} to override its tracked centroid ({Object.keys(manualPoints).length} manual override(s)).
-                </div>
-              )}
-
-              {/* Video Frame Canvas with Floating Real-Time Telemetry HUD */}
-              <div
-                onClick={handleCanvasClick}
-                className={`relative w-full overflow-hidden rounded-xl border border-slate-800 bg-black flex justify-center ${
-                  canvasTool !== "inspect" ? "cursor-crosshair" : ""
-                }`}
-              >
-                <canvas
-                  ref={canvasRef}
-                  width={vmeta?.width_px || 640}
-                  height={vmeta?.height_px || 480}
-                  aria-label={`Frame ${activeFrameIdx}`}
-                  data-frame={activeFrameIdx}
-                  style={{ aspectRatio: `${vmeta?.width_px || 640} / ${vmeta?.height_px || 480}` }}
-                  className="max-h-[400px] w-auto max-w-full object-contain select-none"
-                />
-
-                {/* Top-Left Live Coordinate HUD */}
-                <div className="pointer-events-none absolute top-2.5 left-2.5 rounded-lg bg-black/75 border border-white/15 backdrop-blur-md px-2.5 py-1 text-[10.5px] font-mono text-zinc-100 flex flex-wrap items-center gap-2.5">
-                  <span>t = {Number(curTime).toFixed(2)}s</span>
-                  <span className="text-cyan-300">
-                    {typeof curU === "number" && typeof curV === "number"
-                      ? `(${curU.toFixed(0)}, ${curV.toFixed(0)}) px`
-                      : "no centroid"}
-                  </span>
-                  {metricOk && typeof curX === "number" && typeof curY === "number" && (
-                    <span className="text-emerald-300">
-                      ({curX.toFixed(2)}, {curY.toFixed(2)}) m
-                    </span>
-                  )}
-                </div>
-
-                {/* Top-Right Tracking Confidence HUD */}
-                {typeof curConf === "number" && (
+                  {/* Frame Image + Interactive Click/Drag Surface */}
                   <div
-                    className={`pointer-events-none absolute top-2.5 right-2.5 rounded-full px-2.5 py-0.5 text-[10px] font-mono backdrop-blur-md border ${
-                      curConf >= 0.7
-                        ? "bg-emerald-950/75 border-emerald-400/40 text-emerald-200"
-                        : "bg-amber-950/80 border-amber-400/40 text-amber-200"
+                    onMouseDown={handleVideoMouseDown}
+                    onMouseUp={handleVideoMouseUp}
+                    className={`relative w-full overflow-hidden rounded border border-slate-800 bg-black aspect-[4/3] ${
+                      canvasTool === "inspect" ? "cursor-default" : "cursor-crosshair"
                     }`}
                   >
-                    Conf {(curConf * 100).toFixed(0)}%
+                    {frameImgSrc ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={frameImgSrc} alt="Tracked physics frame" className="w-full h-full object-fill select-none pointer-events-none" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-xs text-slate-500">Loading frame...</div>
+                    )}
+
+                    {/* Lightweight SVG feedback overlay for pending clicks */}
+                    <svg viewBox={`0 0 ${vidW} ${vidH}`} className="absolute inset-0 w-full h-full pointer-events-none">
+                      {calibP1 && <circle cx={calibP1[0]} cy={calibP1[1]} r="5" fill="#22d3ee" />}
+                      {calibP1 && calibP2 && (
+                        <>
+                          <line x1={calibP1[0]} y1={calibP1[1]} x2={calibP2[0]} y2={calibP2[1]} stroke="#22d3ee" strokeWidth="2.5" />
+                          <circle cx={calibP2[0]} cy={calibP2[1]} r="5" fill="#22d3ee" />
+                        </>
+                      )}
+                      {homographyPts.map((hp, i) => (
+                        <circle key={i} cx={hp[0]} cy={hp[1]} r="5" fill="#a78bfa" />
+                      ))}
+                      {homographyPts.length === 4 && (
+                        <polygon points={homographyPts.map((p) => p.join(",")).join(" ")} fill="rgba(167,139,250,0.12)" stroke="#a78bfa" strokeWidth="2" />
+                      )}
+                      {refBox && <rect x={refBox[0]} y={refBox[1]} width={refBox[2]} height={refBox[3]} fill="none" stroke="#f59e0b" strokeWidth="2" strokeDasharray="4" />}
+                      {roi && <rect x={roi[0]} y={roi[1]} width={roi[2]} height={roi[3]} fill="none" stroke="#fbbf24" strokeWidth="2" />}
+                      {targetBoxes.map((b, i) => (
+                        <rect key={i} x={b[0]} y={b[1]} width={b[2]} height={b[3]} fill="none" stroke="#34d399" strokeWidth="2" />
+                      ))}
+                      {targetPoints.map((tp, i) => (
+                        <circle key={i} cx={tp[0]} cy={tp[1]} r="6" fill="none" stroke="#34d399" strokeWidth="2" />
+                      ))}
+                    </svg>
                   </div>
-                )}
-              </div>
 
-              {/* Scrubber, Frame-Stepping & Speed Selector */}
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPlaying((p) => !p)}
-                  aria-pressed={playing}
-                  data-playing={playing ? "true" : "false"}
-                  className="sci-btn-primary py-1.5 px-3 text-xs"
-                >
-                  {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                  {playing ? "Pause" : "Play"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPlaying(false);
-                    setFramePosIdx((i) => Math.max(0, i - 1));
-                  }}
-                  className="sci-btn-secondary py-1 px-2.5 text-xs"
-                >
-                  Prev
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPlaying(false);
-                    setFramePosIdx((i) => Math.min(Math.max(0, frameList.length - 1), i + 1));
-                  }}
-                  className="sci-btn-secondary py-1 px-2.5 text-xs"
-                >
-                  Next
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPlaying(false);
-                    setFramePosIdx(0);
-                  }}
-                  title="Reset to frame 0"
-                  className="sci-btn-secondary py-1 px-2"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                </button>
-                <input
-                  type="range"
-                  min={0}
-                  max={Math.max(0, frameList.length - 1)}
-                  value={framePosIdx}
-                  onChange={(e) => {
-                    setPlaying(false);
-                    setFramePosIdx(Number(e.target.value));
-                  }}
-                  className="flex-1 min-w-[120px]"
-                />
-                <div className="flex items-center gap-1.5">
-                  <Gauge className="h-3.5 w-3.5" style={{ color: "var(--text-muted)" }} />
-                  <select
-                    value={playbackSpeed}
-                    onChange={(e) => setPlaybackSpeed(Number(e.target.value))}
-                    className="sci-input min-h-0 py-0.5 px-2 text-[11px] font-mono w-16"
-                  >
-                    <option value={0.25}>0.25x</option>
-                    <option value={0.5}>0.5x</option>
-                    <option value={1}>1.0x</option>
-                    <option value={2}>2.0x</option>
-                  </select>
-                </div>
-                <span className="font-mono text-[11px] text-cyan-400">
-                  #{activeFrameIdx} ({Number(curTime).toFixed(2)}s)
-                </span>
-              </div>
-            </div>
-
-            {/* Right Panel: Extracted Quantities & Discovery Action */}
-            <div className="lg:col-span-5 space-y-4">
-              <div className="sci-panel p-4 space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <h2 style={{ color: "var(--text-primary)" }} className="font-heading text-sm font-semibold">
-                    3. Extracted Physics Quantities &amp; Uncertainty
-                  </h2>
-                  <span className="font-mono text-[10px]" style={{ color: "var(--text-muted)" }}>
-                    {frameList.length} samples
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  {Object.entries(pinf?.estimated || {}).map(([k, val]) => (
-                    <div key={k} className="sci-metric">
-                      <span className="sci-metric-label leading-tight">{k.replace(/_/g, " ")}</span>
-                      <span className="sci-metric-value text-emerald-400">
-                        {Array.isArray(val)
-                          ? `[${val.map((x: number) => x.toFixed(2)).join(", ")}]`
-                          : typeof val === "number"
-                            ? val.toFixed(4)
-                            : val === null
-                              ? "Unavailable"
-                              : String(val)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                {pinf?.unavailable_without_calibration?.length > 0 && (
-                  <div className="sci-pill-warn rounded-xl px-3 py-2 text-[11px]">
-                    Unavailable until calibrated: {pinf.unavailable_without_calibration.join(", ")}
-                  </div>
-                )}
-
-                <div className="sci-subsurface p-3 text-[11.5px] space-y-1.5">
-                  <div>
-                    <strong style={{ color: "var(--text-primary)" }}>Method Note: </strong>
-                    <span style={{ color: "var(--text-muted)" }}>{pinf?.notes}</span>
-                  </div>
-                  <div className="font-mono text-cyan-400">
-                    Smoothing residual RMSE:{" "}
-                    {pinf?.uncertainty?.position_rmse_m !== null && pinf?.uncertainty?.position_rmse_m !== undefined
-                      ? `${Number(pinf.uncertainty.position_rmse_m).toFixed(4)} m (${Number(pinf.uncertainty.velocity_rmse_m_s).toFixed(3)} m/s)`
-                      : `${Number(pinf?.uncertainty?.position_rmse_px || 0).toFixed(2)} px (${Number(pinf?.uncertainty?.velocity_rmse_px_s || 0).toFixed(1)} px/s)`}
-                  </div>
-                </div>
-
-                <div
-                  style={{ borderColor: "var(--border-subtle)" }}
-                  className="pt-2.5 space-y-2.5 border-t"
-                >
-                  <button
-                    type="button"
-                    onClick={runToPhysicsPipeline}
-                    disabled={physicsLoading}
-                    className="sci-btn-primary w-full justify-center"
-                  >
-                    <Sparkles className="h-4 w-4" />
-                    {physicsLoading
-                      ? "Running PCAMD 2.0, SINDy & Validation..."
-                      : "Discover Equations & Validate"}
-                  </button>
-                  <p style={{ color: "var(--text-muted)" }} className="text-[10.5px] text-center">
-                    Feeds extracted trajectory directly into PCAMD 2.0, PySINDy, parameter estimation &amp; physics validation
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={exportKinematicsCsv}
-                      className="sci-btn-secondary flex-1 justify-center text-xs"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      Export CSV
+                  {/* Playback Bar */}
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <button onClick={() => setPlaying((p) => !p)} className="sci-btn-secondary py-1 px-2.5">
+                      {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 text-emerald-400" />}
                     </button>
-                    {toPhysicsRes && (
-                      <>
+                    <button onClick={() => { setPlaying(false); setFramePosIdx((i) => Math.max(0, i - 1)); }} className="sci-btn-secondary py-1 px-2">
+                      <SkipBack className="h-3.5 w-3.5" />
+                    </button>
+                    <button onClick={() => { setPlaying(false); setFramePosIdx((i) => Math.min(Math.max(0, totalTrackedFrames - 1), i + 1)); }} className="sci-btn-secondary py-1 px-2">
+                      <SkipForward className="h-3.5 w-3.5" />
+                    </button>
+                    <input
+                      type="range"
+                      min={0}
+                      max={Math.max(0, totalTrackedFrames - 1)}
+                      value={framePosIdx}
+                      onChange={(e) => { setPlaying(false); setFramePosIdx(Number(e.target.value)); }}
+                      className="flex-1 accent-cyan-400"
+                    />
+                    <span className="font-mono text-[11px] text-cyan-300">
+                      f={currentFrameIdx} ({Number(currentTime).toFixed(2)}s)
+                    </span>
+                    <label className="inline-flex items-center gap-1 text-[11px] text-slate-400 cursor-pointer">
+                      <input type="checkbox" checked={showOverlay} onChange={(e) => setShowOverlay(e.target.checked)} className="accent-cyan-400" />
+                      Trail
+                    </label>
+                  </div>
+
+                  {/* Tracking Evaluation Metrics Row */}
+                  <div className="grid grid-cols-4 gap-2 text-[11px] pt-1">
+                    <div className="sci-subsurface p-2">
+                      <div className="text-[10px] text-slate-400">Continuity</div>
+                      <div className="font-mono text-white">{Number(trkEval.continuity_pct ?? 100).toFixed(1)}%</div>
+                    </div>
+                    <div className="sci-subsurface p-2">
+                      <div className="text-[10px] text-slate-400">Recoveries</div>
+                      <div className="font-mono text-white">{trkEval.recovery_events ?? 0}</div>
+                    </div>
+                    <div className="sci-subsurface p-2">
+                      <div className="text-[10px] text-slate-400">Outlier Jumps</div>
+                      <div className="font-mono text-white">{trkEval.outlier_jump_count ?? 0}</div>
+                    </div>
+                    <div className="sci-subsurface p-2">
+                      <div className="text-[10px] text-slate-400">Track Speed</div>
+                      <div className="font-mono text-white">{Number(trkEval.processing_fps ?? 0).toFixed(1)} fps</div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right: Synchronized Kinematics Plots (Click any point to jump frame!) */}
+                <div className="lg:col-span-6 sci-panel p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                    <div className="flex flex-wrap gap-1.5 text-xs">
+                      {(["trajectory", "position", "velocity", "acceleration"] as const).map((tab) => (
                         <button
-                          type="button"
-                          onClick={downloadMarkdownReport}
-                          className="sci-btn-secondary flex-1 justify-center text-xs"
+                          key={tab}
+                          onClick={() => setChartTab(tab)}
+                          className={`px-2.5 py-1 rounded capitalize ${
+                            chartTab === tab ? "bg-cyan-500/20 text-cyan-200 border border-cyan-500/40" : "text-slate-400 hover:text-white"
+                          }`}
                         >
-                          <FileText className="h-3.5 w-3.5 text-emerald-400" />
-                          Report (.md)
+                          {tab}
                         </button>
-                        <Link
-                          href={`/discovery?system=${toPhysicsRes.system_id}&dataset=${toPhysicsRes.dataset_id}`}
-                          className="sci-btn-secondary w-full justify-center text-xs"
-                        >
-                          Open Saved Dataset in Discovery Lab →
-                        </Link>
-                      </>
+                      ))}
+                    </div>
+                    <span className="text-[10px] text-slate-400">Click any chart point to jump to video frame</span>
+                  </div>
+
+                  {traj?.time?.length ? (
+                    <PlotlyChart
+                      height={310}
+                      xLabel={chartTab === "trajectory" ? `${posXKey} (${unitPos})` : "time (s)"}
+                      yLabel={
+                        chartTab === "trajectory"
+                          ? `${posYKey} (${unitPos})`
+                          : chartTab === "velocity"
+                          ? `velocity (${unitVel})`
+                          : chartTab === "acceleration"
+                          ? `accel (${unitAcc})`
+                          : `position / angle`
+                      }
+                      aspectEqual={chartTab === "trajectory"}
+                      yInverted={chartTab === "trajectory" && !metricOk}
+                      cursorX={chartTab === "trajectory" ? null : currentTime}
+                      activeMarker={
+                        chartTab === "trajectory" && curTrajX != null && curTrajY != null
+                          ? { x: curTrajX, y: curTrajY, name: `Frame ${currentFrameIdx}` }
+                          : null
+                      }
+                      onPointClick={handlePlotPointClick}
+                      traces={
+                        chartTab === "trajectory"
+                          ? [
+                              { x: traj[posXKey], y: traj[posYKey], name: "Primary Object", line: { color: "#22d3ee" } },
+                              ...(traj.secondary_pixel_u
+                                ? [
+                                    {
+                                      x: metricOk && traj.secondary_x ? traj.secondary_x : traj.secondary_pixel_u,
+                                      y: metricOk && traj.secondary_y ? traj.secondary_y : traj.secondary_pixel_v,
+                                      name: "Secondary Object",
+                                      line: { color: "#a78bfa" },
+                                    },
+                                  ]
+                                : []),
+                            ]
+                          : chartTab === "velocity"
+                          ? [
+                              ...(traj.omega
+                                ? [{ x: traj.time, y: traj.omega, name: "omega (rad/s)", line: { color: "#34d399" } }]
+                                : []),
+                              { x: traj.time, y: traj[velXKey], name: `${velXKey} (${unitVel})`, line: { color: "#22d3ee" } },
+                              { x: traj.time, y: traj[velYKey], name: `${velYKey} (${unitVel})`, line: { color: "#a78bfa" } },
+                            ]
+                          : chartTab === "acceleration"
+                          ? [
+                              ...(traj.alpha
+                                ? [{ x: traj.time, y: traj.alpha, name: "alpha (rad/s^2)", line: { color: "#34d399" } }]
+                                : []),
+                              { x: traj.time, y: traj[accXKey], name: `${accXKey} (${unitAcc})`, line: { color: "#22d3ee" } },
+                              { x: traj.time, y: traj[accYKey], name: `${accYKey} (${unitAcc})`, line: { color: "#f59e0b" } },
+                            ]
+                          : [
+                              ...(traj.theta
+                                ? [
+                                    { x: traj.time, y: traj.theta, name: "theta (rad smoothed)", line: { color: "#34d399" } },
+                                    ...(traj.theta_raw
+                                      ? [{ x: traj.time, y: traj.theta_raw, name: "theta (raw)", mode: "markers" as const, marker: { size: 3, color: "#94a3b8" } }]
+                                      : []),
+                                  ]
+                                : [
+                                    { x: traj.time, y: traj[posXKey], name: `${posXKey} (${unitPos})`, line: { color: "#22d3ee" } },
+                                    { x: traj.time, y: traj[posYKey], name: `${posYKey} (${unitPos})`, line: { color: "#a78bfa" } },
+                                    ...(traj.pixel_u_raw && !metricOk
+                                      ? [{ x: traj.time, y: traj.pixel_u_raw, name: "u raw px", mode: "markers" as const, marker: { size: 3, color: "#94a3b8" } }]
+                                      : []),
+                                  ]),
+                            ]
+                      }
+                    />
+                  ) : null}
+
+                  {/* Extracted Summary Metrics & Action Trigger */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2.5">
+                    <div className="flex flex-wrap gap-2 text-[11px] font-mono">
+                      {Object.entries(est)
+                        .slice(0, 4)
+                        .map(([k, v]: any) => (
+                          <span key={k} className="sci-subsurface px-2 py-1 text-slate-200">
+                            {k}: <strong className="text-cyan-300">{Array.isArray(v) ? `[${v.map((x: number) => Number(x).toFixed(2)).join(",")}]` : typeof v === "number" ? v.toFixed(3) : String(v)}</strong>
+                          </span>
+                        ))}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <a
+                        href={`${API_BASE_URL}/api/vision/export-csv/${analysis.video_id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="sci-btn-secondary text-xs"
+                      >
+                        <Download className="h-3.5 w-3.5" /> CSV
+                      </a>
+                      <button onClick={runDiscoveryBridge} disabled={discovering} className="sci-btn-primary text-xs">
+                        <Sparkles className="h-3.5 w-3.5" />
+                        {discovering ? "Competing Models + PCAMD 2.0..." : "Discover Equations, Compete Models & Validate"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Stage 2 & 3 Controls: Tracker, Calibration (Ruler, Homography, Ref Object, Lens k1) & Reconstruction */}
+              {(activeStage === 2 || activeStage === 3 || activeStage === 4) && (
+                <div className="sci-panel p-4 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-white">
+                      Tracker, Spatial Calibration & Signal Reconstruction Settings
+                    </h3>
+                    <button onClick={() => triggerReanalyze()} disabled={reanalyzing} className="sci-btn-primary text-xs">
+                      <RefreshCw className={`h-3.5 w-3.5 ${reanalyzing ? "animate-spin" : ""}`} />
+                      {reanalyzing ? "Re-Analyzing..." : "Apply & Re-Analyze Video"}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                    <div>
+                      <label className="text-[11px] text-slate-400">Tracking Algorithm</label>
+                      <select value={trackerMethod} onChange={(e) => setTrackerMethod(e.target.value)} className="sci-input mt-1 w-full">
+                        <option value="auto_motion">Auto Motion (Zero-Color Universal)</option>
+                        <option value="hybrid_box">Hybrid Box (KLT + Template + MIL)</option>
+                        <option value="multi_object">Multi-Object Persistent Track</option>
+                        <option value="color_hsv">HSV Color Marker</option>
+                        <option value="dual_color">Dual-Bob Color (2x)</option>
+                        <option value="motion_mog2">Background Subtraction (MOG2)</option>
+                        <option value="optical_flow">Lucas-Kanade Optical Flow</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-slate-400">Motion Category</label>
+                      <select value={motionModel} onChange={(e) => setMotionModel(e.target.value)} className="sci-input mt-1 w-full">
+                        {MOTION_CATEGORIES.map(([k, l]) => (
+                          <option key={k} value={k}>{l}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-slate-400">Smoothing & Differentiation</label>
+                      <select value={smoothingMethod} onChange={(e) => setSmoothingMethod(e.target.value)} className="sci-input mt-1 w-full">
+                        <option value="savgol">Savitzky-Golay Adaptive</option>
+                        <option value="finite_diff">Central Finite Difference (Raw)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-slate-400">Origin & HSV Preset</label>
+                      <div className="flex gap-2 mt-1">
+                        <select value={originMode} onChange={(e) => setOriginMode(e.target.value)} className="sci-input w-full">
+                          <option value="bottom_left">Bottom-Left</option>
+                          <option value="top_center">Top-Center</option>
+                          <option value="first_frame">First Frame</option>
+                        </select>
+                        <select value={hsvPreset} onChange={(e) => setHsvPreset(e.target.value as any)} className="sci-input w-24">
+                          <option value="amber">Amber</option>
+                          <option value="cyan">Cyan</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Calibration Fields */}
+                    <div>
+                      <label className="text-[11px] text-slate-400">Scale (px/m) / Active Calib</label>
+                      <div className="flex items-center gap-2 mt-1">
+                        <input type="checkbox" checked={isCalibrated} onChange={(e) => setIsCalibrated(e.target.checked)} className="accent-cyan-400" />
+                        <input type="number" step="1" value={pixelsPerMeter} onChange={(e) => setPixelsPerMeter(e.target.value)} className="sci-input w-full" placeholder="px/m" />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-slate-400">2-Pt Ruler / Ref Object Length (m)</label>
+                      <div className="flex gap-2 mt-1">
+                        <input type="number" step="0.05" value={calibLengthM} onChange={(e) => setCalibLengthM(e.target.value)} className="sci-input w-full" title="2-Point Ruler Length (m)" />
+                        <input type="number" step="0.05" value={refLengthM} onChange={(e) => setRefLengthM(e.target.value)} className="sci-input w-full" title="Ref Box Width/Height (m)" />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-slate-400">4-Pt Homography Square (m) ({homographyPts.length}/4 pts)</label>
+                      <input type="number" step="0.1" value={homographySideM} onChange={(e) => setHomographySideM(e.target.value)} className="sci-input mt-1 w-full" />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-slate-400">Tilt (deg) / Lens Distortion k1</label>
+                      <div className="flex gap-2 mt-1">
+                        <input type="number" step="0.5" value={cameraTiltDeg} onChange={(e) => setCameraTiltDeg(e.target.value)} className="sci-input w-full" placeholder="Tilt deg" />
+                        <input type="number" step="0.05" value={lensK1} onChange={(e) => setLensK1(e.target.value)} className="sci-input w-full" placeholder="k1" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-4 text-xs text-slate-300 pt-1">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input type="checkbox" checked={useKalman} onChange={(e) => setUseKalman(e.target.checked)} className="accent-cyan-400" />
+                      Kalman State Smoothing
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input type="checkbox" checked={compensateCam} onChange={(e) => setCompensateCam(e.target.checked)} className="accent-cyan-400" />
+                      RANSAC Background Camera Stabilization ({analysis.camera_motion_audit?.is_camera_moving ? "Camera Motion Active" : "Stable"})
+                    </label>
+                    {(roi || targetBoxes.length > 0 || targetPoints.length > 0 || homographyPts.length > 0 || refBox) && (
+                      <button
+                        onClick={() => { setRoi(null); setTargetBoxes([]); setTargetPoints([]); setHomographyPts([]); setRefBox(null); setManualPoints({}); }}
+                        className="text-[11px] text-rose-300 hover:underline"
+                      >
+                        Clear Selected Boxes / Calibration Points
+                      </button>
                     )}
                   </div>
                 </div>
-              </div>
-            </div>
-          </div>
+              )}
 
-          {/* Upgraded Synchronized Graphs Studio */}
-          <div className="sci-panel p-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="sci-segment">
-                {[
-                  { id: "overview", label: "All Panels (4-Up)", icon: Layers },
-                  { id: "trajectory", label: "2D Trajectory" },
-                  { id: "position", label: "Position / Angle" },
-                  { id: "velocity", label: "Velocity" },
-                  { id: "acceleration", label: "Acceleration" },
-                  ...(phaseData ? [{ id: "phase", label: "Phase Portrait" }] : []),
-                  { id: "confidence", label: "Track Confidence" },
-                ].map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setPlotTab(t.id as PlotTab)}
-                    className={`sci-segment-btn ${plotTab === t.id ? "sci-segment-btn-active" : ""}`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-              <span className="font-mono text-[10.5px] text-cyan-400">
-                Cursor Synced: Frame #{activeFrameIdx} (t = {Number(curTime).toFixed(2)}s)
-              </span>
-            </div>
+              {/* Stage 4: Hierarchical Mathematical Formulation (SymPy + Empirical) */}
+              {(activeStage === 4 || activeStage === 5 || activeStage === 6) && (
+                <HierarchicalMathPanel hierMath={physicsRes?.hierarchical_math || analysis.hierarchical_math} />
+              )}
 
-            {plotTab === "overview" && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-                <PlotlyChart
-                  title={metricOk ? "2D Physical Trajectory (meters)" : "2D Image-Plane Path (px)"}
-                  subtitle="Yellow cursor = active video frame"
-                  xLabel={metricOk ? "x (m)" : "u (px)"}
-                  yLabel={metricOk ? "y (m)" : "v (px)"}
-                  height={265}
-                  aspectEqual
-                  yInverted={!metricOk}
-                  activeMarker={
-                    metricOk
-                      ? { x: Number(curX), y: Number(curY), name: "Current Frame", color: "#facc15" }
-                      : { x: Number(curU), y: Number(curV), name: "Current Frame", color: "#facc15" }
-                  }
-                  traces={[
-                    {
-                      x: metricOk ? traj.x : traj.pixel_u,
-                      y: metricOk ? traj.y : traj.pixel_v,
-                      name: "Tracked Object 1",
-                      mode: "lines+markers",
-                      line: { color: "#22d3ee", width: 2 },
-                      marker: { size: 3.5 },
-                    },
-                    ...(traj.secondary_pixel_u
-                      ? [
-                          {
-                            x: traj.secondary_pixel_u,
-                            y: traj.secondary_pixel_v,
-                            name: "Tracked Object 2 (px)",
-                            line: { color: "#f472b6", width: 1.8 },
-                          },
-                        ]
-                      : []),
-                  ]}
-                />
-
-                {phaseData ? (
-                  <PlotlyChart
-                    title={phaseData.title}
-                    subtitle="Closed orbit = conservative; inward spiral = damped"
-                    xLabel={phaseData.xLabel}
-                    yLabel={phaseData.yLabel}
-                    height={265}
-                    activeMarker={{
-                      x: Number(phaseData.activeX),
-                      y: Number(phaseData.activeY),
-                      name: "Current State",
-                      color: "#facc15",
-                    }}
-                    traces={[
-                      {
-                        x: phaseData.x,
-                        y: phaseData.y,
-                        name: "Phase Orbit",
-                        mode: "lines+markers",
-                        line: { color: phaseData.color, width: 2 },
-                        marker: { size: 3 },
-                      },
-                    ]}
-                  />
-                ) : (
-                  <PlotlyChart
-                    title="Tracking Confidence vs Time"
-                    xLabel="Time (s)"
-                    yLabel="Confidence"
-                    height={265}
-                    cursorX={curTime}
-                    traces={[
-                      {
-                        x: traj.time,
-                        y: traj.confidence,
-                        name: "Detection Confidence",
-                        fill: "tozeroy",
-                        fillcolor: "rgba(52, 211, 153, 0.14)",
-                        line: { color: "#34d399", width: 2 },
-                      },
-                    ]}
-                  />
-                )}
-
-                <PlotlyChart
-                  title={traj.theta ? "Angular Displacement θ(t)" : "Position Coordinate (Raw vs Smoothed)"}
-                  xLabel="Time (s)"
-                  yLabel={traj.theta ? "θ (rad)" : metricOk ? "Position (m)" : "Pixel (px)"}
-                  height={255}
-                  cursorX={curTime}
-                  traces={
-                    traj.theta
-                      ? [{ x: traj.time, y: traj.theta, name: "θ (rad)", line: { color: "#22d3ee", width: 2 } }]
-                      : [
-                          {
-                            x: traj.time,
-                            y: metricOk ? traj.raw_x : traj.raw_pixel_u,
-                            name: "Raw Horizontal",
-                            mode: "markers",
-                            marker: { color: "#64748b", size: 4 },
-                          },
-                          {
-                            x: traj.time,
-                            y: metricOk ? traj.x : traj.pixel_u,
-                            name: "Smoothed Horizontal",
-                            line: { color: "#22d3ee", width: 2 },
-                          },
-                          {
-                            x: traj.time,
-                            y: metricOk ? traj.y : traj.pixel_v,
-                            name: "Vertical",
-                            line: { color: "#34d399", width: 2 },
-                          },
-                        ]
-                  }
-                />
-
-                <PlotlyChart
-                  title={traj.omega ? "Angular Velocity ω(t)" : "Smoothed vs Raw Velocity"}
-                  xLabel="Time (s)"
-                  yLabel={traj.omega ? "ω (rad/s)" : metricOk ? "m/s" : "px/s"}
-                  height={255}
-                  cursorX={curTime}
-                  traces={
-                    traj.omega
-                      ? [
-                          {
-                            x: traj.time,
-                            y: traj.omega,
-                            name: "ω (rad/s)",
-                            fill: "tozeroy",
-                            fillcolor: "rgba(52, 211, 153, 0.12)",
-                            line: { color: "#34d399", width: 2 },
-                          },
-                        ]
-                      : [
-                          {
-                            x: traj.time,
-                            y: metricOk ? traj.raw_vx : traj.raw_vx_px_s,
-                            name: "Raw vx",
-                            line: { color: "#64748b", width: 1.2, dash: "dot" },
-                          },
-                          {
-                            x: traj.time,
-                            y: metricOk ? traj.vx : traj.vx_px_s,
-                            name: "Smoothed vx",
-                            line: { color: "#22d3ee", width: 2 },
-                          },
-                          {
-                            x: traj.time,
-                            y: metricOk ? traj.vy : traj.vy_px_s,
-                            name: "Smoothed vy",
-                            line: { color: "#34d399", width: 2 },
-                          },
-                        ]
-                  }
-                />
-              </div>
-            )}
-
-            {plotTab === "trajectory" && (
-              <PlotlyChart
-                title={metricOk ? "Calibrated Physical 2D Trajectory (meters)" : "Uncalibrated Image-Plane Trajectory (pixels)"}
-                subtitle="1:1 true spatial aspect ratio with active playback marker"
-                xLabel={metricOk ? "x (m)" : "u (px)"}
-                yLabel={metricOk ? "y (m)" : "v (px)"}
-                height={340}
-                aspectEqual
-                yInverted={!metricOk}
-                activeMarker={
-                  metricOk
-                    ? { x: Number(curX), y: Number(curY), name: "Current Frame", color: "#facc15" }
-                    : { x: Number(curU), y: Number(curV), name: "Current Frame", color: "#facc15" }
-                }
-                traces={[
-                  {
-                    x: metricOk ? traj.x : traj.pixel_u,
-                    y: metricOk ? traj.y : traj.pixel_v,
-                    name: "Tracked Object 1",
-                    mode: "lines+markers",
-                    line: { color: "#22d3ee", width: 2.2 },
-                    marker: { size: 4 },
-                  },
-                  ...(traj.secondary_pixel_u
-                    ? [
-                        {
-                          x: traj.secondary_pixel_u,
-                          y: traj.secondary_pixel_v,
-                          name: "Tracked Object 2 (px)",
-                          line: { color: "#f472b6", width: 2 },
-                        },
-                      ]
-                    : []),
-                ]}
-              />
-            )}
-
-            {plotTab === "position" && (
-              <PlotlyChart
-                title="Raw Tracked Points vs Smoothed State"
-                xLabel="Time (s)"
-                yLabel={traj.theta ? "θ (rad)" : metricOk ? "m" : "px"}
-                height={330}
-                cursorX={curTime}
-                traces={
-                  traj.theta
-                    ? [{ x: traj.time, y: traj.theta, name: "θ (rad)", line: { color: "#22d3ee", width: 2.2 } }]
-                    : [
-                        {
-                          x: traj.time,
-                          y: metricOk ? traj.raw_x : traj.raw_pixel_u,
-                          name: "Raw Horizontal",
-                          mode: "markers",
-                          marker: { color: "#64748b", size: 4.5 },
-                        },
-                        {
-                          x: traj.time,
-                          y: metricOk ? traj.x : traj.pixel_u,
-                          name: "Smoothed Horizontal",
-                          line: { color: "#22d3ee", width: 2.2 },
-                        },
-                        {
-                          x: traj.time,
-                          y: metricOk ? traj.y : traj.pixel_v,
-                          name: "Vertical",
-                          line: { color: "#34d399", width: 2.2 },
-                        },
-                      ]
-                }
-              />
-            )}
-
-            {plotTab === "velocity" && (
-              <PlotlyChart
-                title="Raw Finite-Difference vs Savitzky-Golay Smoothed Velocity"
-                xLabel="Time (s)"
-                yLabel={traj.omega ? "rad/s" : metricOk ? "m/s" : "px/s"}
-                height={330}
-                cursorX={curTime}
-                traces={
-                  traj.omega
-                    ? [
-                        {
-                          x: traj.time,
-                          y: traj.omega,
-                          name: "ω (rad/s)",
-                          fill: "tozeroy",
-                          fillcolor: "rgba(52, 211, 153, 0.14)",
-                          line: { color: "#34d399", width: 2.2 },
-                        },
-                      ]
-                    : [
-                        {
-                          x: traj.time,
-                          y: metricOk ? traj.raw_vx : traj.raw_vx_px_s,
-                          name: "Raw vx",
-                          line: { color: "#64748b", width: 1.3, dash: "dot" },
-                        },
-                        {
-                          x: traj.time,
-                          y: metricOk ? traj.vx : traj.vx_px_s,
-                          name: "Smoothed vx",
-                          line: { color: "#22d3ee", width: 2.2 },
-                        },
-                        {
-                          x: traj.time,
-                          y: metricOk ? traj.vy : traj.vy_px_s,
-                          name: "Smoothed vy",
-                          line: { color: "#34d399", width: 2.2 },
-                        },
-                      ]
-                }
-              />
-            )}
-
-            {plotTab === "acceleration" && (
-              <PlotlyChart
-                title="Smoothed Acceleration Extraction"
-                xLabel="Time (s)"
-                yLabel={traj.alpha ? "rad/s^2" : metricOk ? "m/s^2" : "px/s^2"}
-                height={330}
-                cursorX={curTime}
-                traces={
-                  traj.alpha
-                    ? [{ x: traj.time, y: traj.alpha, name: "α (rad/s^2)", line: { color: "#a78bfa", width: 2.2 } }]
-                    : [
-                        { x: traj.time, y: metricOk ? traj.ax : traj.ax_px_s2, name: "ax", line: { color: "#22d3ee", width: 2 } },
-                        { x: traj.time, y: metricOk ? traj.ay : traj.ay_px_s2, name: "ay", line: { color: "#a78bfa", width: 2.2 } },
-                      ]
-                }
-              />
-            )}
-
-            {plotTab === "phase" && phaseData && (
-              <PlotlyChart
-                title={phaseData.title}
-                subtitle="Gold marker tracks instantaneous state along the dynamical phase orbit"
-                xLabel={phaseData.xLabel}
-                yLabel={phaseData.yLabel}
-                height={340}
-                activeMarker={{
-                  x: Number(phaseData.activeX),
-                  y: Number(phaseData.activeY),
-                  name: "Current State",
-                  color: "#facc15",
-                }}
-                traces={[
-                  {
-                    x: phaseData.x,
-                    y: phaseData.y,
-                    name: "Phase Orbit",
-                    mode: "lines+markers",
-                    line: { color: phaseData.color, width: 2.2 },
-                    marker: { size: 3.5 },
-                  },
-                ]}
-              />
-            )}
-
-            {plotTab === "confidence" && (
-              <PlotlyChart
-                title="Per-Frame Detection & Occlusion Confidence"
-                subtitle="Drops below 0.7 indicate occlusion interpolation or missed foreground masks"
-                xLabel="Time (s)"
-                yLabel="Confidence (0–1)"
-                height={310}
-                cursorX={curTime}
-                traces={[
-                  {
-                    x: traj.time,
-                    y: traj.confidence,
-                    name: "Tracking Confidence",
-                    fill: "tozeroy",
-                    fillcolor: "rgba(52, 211, 153, 0.14)",
-                    line: { color: "#34d399", width: 2.2 },
-                  },
-                ]}
-              />
-            )}
-          </div>
-
-          {/* Upgraded Structured Findings, Equation Verification & Report Card */}
-          {toPhysicsRes && (
-            <div className="sci-answer-surface p-5 sm:p-6 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="sci-eyebrow mb-0.5">Verified AI Law Discovery &amp; Validation Answer</div>
-                  <h2
-                    style={{ color: "var(--text-primary)" }}
-                    className="font-heading text-lg font-semibold flex items-center gap-2"
-                  >
-                    <CheckCircle2 className="h-5 w-5 text-emerald-400" />
-                    Discovered Physical Law &amp; Scorecard (Dataset #{toPhysicsRes.dataset_id})
-                  </h2>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-mono ${
-                      toPhysicsRes.validation?.overall_status === "pass"
-                        ? "sci-pill-pass"
-                        : "sci-pill-warn"
-                    }`}
-                  >
-                    Validation: {toPhysicsRes.validation?.overall_status?.toUpperCase() || "COMPLETED"}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={copyMarkdownReport}
-                    className="sci-btn-secondary py-1 px-2.5 text-xs"
-                  >
-                    {copiedReport ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                    {copiedReport ? "Copied" : "Copy Report"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={downloadMarkdownReport}
-                    className="sci-btn-secondary py-1 px-2.5 text-xs"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    .md
-                  </button>
-                </div>
-              </div>
-
-              {/* High-Level Metric Scorecard */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div className="sci-metric">
-                  <span className="sci-metric-label">Resolved Model</span>
-                  <span className="sci-metric-value text-cyan-400">{toPhysicsRes.system_id}</span>
-                </div>
-                <div className="sci-metric">
-                  <span className="sci-metric-label">Active ODE Terms</span>
-                  <span className="sci-metric-value">
-                    {toPhysicsRes.pcamd_v2?.selected_summary?.active_terms ?? "—"}
-                  </span>
-                </div>
-                <div className="sci-metric">
-                  <span className="sci-metric-label">Consistency Score</span>
-                  <span className="sci-metric-value text-emerald-400">
-                    {toPhysicsRes.pcamd_v2?.selected_summary?.physical_consistency_score ?? "—"}
-                  </span>
-                </div>
-                <div className="sci-metric">
-                  <span className="sci-metric-label">Rollout RMSE</span>
-                  <span className="sci-metric-value">
-                    {discoveryResiduals
-                      ? discoveryResiduals.rmse.toExponential(2)
-                      : toPhysicsRes.pcamd_v2?.selected_summary?.train_rollout_rmse?.toExponential?.(2) ?? "—"}
-                  </span>
-                </div>
-              </div>
-
-              {/* Discovered Equations + Observed-vs-Simulated Overlay + Residuals */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                <div className="lg:col-span-5 space-y-3 min-w-0">
-                  <div className="sci-eyebrow text-emerald-400">PCAMD 2.0 Discovered Equation(s)</div>
-                  {toPhysicsRes.pcamd_v2?.equations?.map((eq: any, i: number) => (
-                    <div key={i} className="sci-subsurface px-3.5 py-2.5 border-emerald-500/35 min-w-0">
-                      <MathBlock latex={eq.latex} display />
-                    </div>
-                  ))}
-                  {toPhysicsRes.sindy?.discovered_equations && (
-                    <>
-                      <div className="sci-eyebrow pt-1">PySINDy Baseline on Video Track</div>
-                      {toPhysicsRes.sindy.discovered_equations.map((eq: any, i: number) => (
-                        <div key={i} className="sci-subsurface px-3.5 py-2.5 min-w-0">
-                          <MathBlock latex={eq.latex} display />
-                        </div>
-                      ))}
-                    </>
-                  )}
-                </div>
-
-                <div className="lg:col-span-7 space-y-3 min-w-0">
-                  {toPhysicsRes.pcamd_v2?.stage_data && (
-                    <PlotlyChart
-                      title="Observed Video Track vs Discovered PCAMD 2.0 Rollout"
-                      xLabel="Time (s)"
-                      yLabel={toPhysicsRes.pcamd_v2.coord_names[0]}
-                      height={230}
-                      cursorX={curTime}
-                      traces={[
-                        {
-                          x: toPhysicsRes.pcamd_v2.stage_data.time,
-                          y: toPhysicsRes.pcamd_v2.stage_data.smooth_q[toPhysicsRes.pcamd_v2.coord_names[0]],
-                          name: "Observed Video Track",
-                          line: { color: "#22d3ee", width: 2.2 },
-                        },
-                        ...(toPhysicsRes.pcamd_v2.stage_data.rollout_q?.[toPhysicsRes.pcamd_v2.coord_names[0]]
-                          ? [
-                              {
-                                x: toPhysicsRes.pcamd_v2.stage_data.time,
-                                y: toPhysicsRes.pcamd_v2.stage_data.rollout_q[toPhysicsRes.pcamd_v2.coord_names[0]],
-                                name: "PCAMD 2.0 Simulation",
-                                line: { color: "#34d399", width: 2.2, dash: "dash" as const },
-                              },
-                            ]
-                          : []),
-                      ]}
-                    />
-                  )}
-
-                  {discoveryResiduals && (
-                    <PlotlyChart
-                      title={`Model Trajectory Residual Error (RMSE = ${discoveryResiduals.rmse.toExponential(2)})`}
-                      xLabel="Time (s)"
-                      yLabel={`e = ${discoveryResiduals.coord0}_obs - ${discoveryResiduals.coord0}_pred`}
-                      height={190}
-                      cursorX={curTime}
-                      traces={[
-                        {
-                          x: discoveryResiduals.tArr,
-                          y: discoveryResiduals.errArr,
-                          name: "Trajectory Residual",
-                          fill: "tozeroy",
-                          fillcolor: "rgba(167, 139, 250, 0.14)",
-                          line: { color: "#a78bfa", width: 1.8 },
-                        },
-                      ]}
-                    />
-                  )}
-                </div>
-              </div>
-
-              {/* Full Structured Markdown Report with Tables & KaTeX */}
-              <div className="sci-subsurface p-4 sm:p-5 max-h-[28rem] overflow-y-auto">
-                <MarkdownProse text={toPhysicsRes.markdown_report} />
-              </div>
-            </div>
+              {/* Stage 5 & 6: Model Competition, Theory vs Experiment vs AI, Bridge & 20-Section Report */}
+              {physicsRes && (activeStage === 5 || activeStage === 6) && (
+                <DiscoveryCompetitionPanel physicsRes={physicsRes} analysis={analysis} />
+              )}
+            </>
           )}
-
-          {/* Transparent Camera & Perspective Limitations */}
-          <div className="sci-panel p-4 space-y-2.5">
-            <h3 className="sci-eyebrow text-amber-400">
-              Documented Computer Vision Limitations &amp; Physical Assumptions
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
-              {(analysis.limitations || []).map((lim: any) => (
-                <div key={lim.factor} className="sci-subsurface p-3">
-                  <div style={{ color: "var(--text-primary)" }} className="font-semibold">
-                    {lim.factor}
-                  </div>
-                  <div style={{ color: "var(--text-muted)" }} className="text-[11px] mt-1 leading-relaxed">
-                    {lim.impact}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
         </>
       )}
     </div>

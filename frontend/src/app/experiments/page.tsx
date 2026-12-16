@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { FlaskConical, Play } from "lucide-react";
-import { apiRequest, mergeLocalDatasets, saveLocalExperiment, SystemSpec } from "@/lib/api";
+import { apiRequest, mergeLocalDatasets, peekVisionHandoff, saveLocalExperiment, SystemSpec } from "@/lib/api";
 import { MathBlock } from "@/components/MathBlock";
 import { MarkdownProse } from "@/components/MarkdownProse";
 import { PhysicsScene3D } from "@/components/PhysicsScene3D";
@@ -26,10 +26,25 @@ export default function ExperimentDashboardPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const sp = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+    const qSys = sp ? sp.get("system") : null;
+    const qDs = sp ? sp.get("dataset") : null;
+    const handoff = peekVisionHandoff();
     Promise.all([apiRequest("/api/library/systems"), apiRequest("/api/datasets")])
       .then(([sRes, dRes]) => {
         setSystems(sRes.systems);
-        setDatasets(mergeLocalDatasets(dRes.datasets || []));
+        const merged = mergeLocalDatasets(dRes.datasets || []);
+        setDatasets(merged);
+        const targetSys = qSys || handoff?.system_id;
+        if (targetSys && sRes.systems.some((s: SystemSpec) => s.id === targetSys)) {
+          setSystemId(targetSys);
+          const sObj = sRes.systems.find((s: SystemSpec) => s.id === targetSys);
+          if (sObj) setTitle(`${sObj.name} Video Discovery Pipeline`);
+        }
+        const targetDs = qDs || handoff?.dataset_id;
+        if (targetDs && merged.some((d: any) => d.id === targetDs)) {
+          setDatasetId(targetDs);
+        }
       })
       .catch((e) => setError(e.message));
   }, []);

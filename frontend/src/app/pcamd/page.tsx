@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, FlaskConical, Play } from "lucide-react";
-import { apiRequest, SystemSpec } from "@/lib/api";
+import { apiRequest, peekVisionHandoff, SystemSpec } from "@/lib/api";
 import { MathBlock } from "@/components/MathBlock";
 import { PlotlyChart } from "@/components/PlotlyChart";
 import { ExplainWithAssistantButton } from "@/components/ExplainWithAssistantButton";
@@ -23,6 +23,7 @@ const PIPELINE_STAGES = [
 export default function PCAMDResearchLabPage() {
   const [systems, setSystems] = useState<SystemSpec[]>([]);
   const [systemId, setSystemId] = useState<string>("simple_pendulum");
+  const [datasetId, setDatasetId] = useState<string>("");
   const [noiseStd, setNoiseStd] = useState<number>(0.03);
   const [dt, setDt] = useState<number>(0.01);
   const [tEnd, setTEnd] = useState<number>(6.0);
@@ -44,14 +45,16 @@ export default function PCAMDResearchLabPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const runLivePcamdV2 = async (sid: string) => {
+  const runLivePcamdV2 = async (sid: string, dsIdOverride?: string) => {
     setLoading(true);
     setError(null);
+    const useDs = dsIdOverride !== undefined ? dsIdOverride : datasetId;
     try {
       const out = await apiRequest("/api/discovery/pcamd-v2", {
         method: "POST",
         body: JSON.stringify({
           system_id: sid,
+          dataset_id: useDs || null,
           t_end: tEnd,
           dt,
           noise_std: noiseStd,
@@ -75,14 +78,19 @@ export default function PCAMDResearchLabPage() {
   };
 
   useEffect(() => {
-    const qSys = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("system") : null;
+    const sp = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+    const qSys = sp ? sp.get("system") : null;
+    const qDs = sp ? sp.get("dataset") : null;
+    const handoff = peekVisionHandoff();
+    const effDs = qDs || (handoff?.system_id === qSys ? handoff?.dataset_id || "" : "") || "";
+    setDatasetId(effDs);
     Promise.all([apiRequest("/api/library/systems"), apiRequest("/api/research/pcamd-benchmarks")])
       .then(([sysData, benchData]) => {
         setSystems(sysData.systems);
         setBenchmarks(benchData);
         const sid = qSys && sysData.systems.some((s: SystemSpec) => s.id === qSys && s.id !== "euler_rigid_body") ? qSys : "simple_pendulum";
         setSystemId(sid);
-        runLivePcamdV2(sid);
+        runLivePcamdV2(sid, effDs);
       })
       .catch((e) => setError(e.message));
   }, []);
@@ -120,11 +128,17 @@ export default function PCAMDResearchLabPage() {
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-[200px] flex-1">
             <label className="block text-[11px] text-slate-400 mb-1">System</label>
-            <select value={systemId} onChange={(e) => setSystemId(e.target.value)} className="sci-input w-full text-xs">
+            <select value={systemId} onChange={(e) => { setSystemId(e.target.value); setDatasetId(""); }} className="sci-input w-full text-xs">
               {systems.filter((s) => s.id !== "euler_rigid_body").map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
+            {datasetId && (
+              <div className="mt-1 text-[10px] font-mono text-cyan-300 flex items-center gap-2">
+                <span>Using Vision Dataset {datasetId}</span>
+                <button onClick={() => setDatasetId("")} className="text-rose-300 hover:underline">Clear</button>
+              </div>
+            )}
           </div>
           <div className="w-32">
             <label className="block text-[11px] text-slate-400 mb-1">Noise ({(noiseStd * 100).toFixed(1)}%)</label>

@@ -1,0 +1,232 @@
+{
+  "benchmark_suite": "DYNAMIQ 2.0 Video-to-Physics Evaluation",
+  "disclaimer": "Synthetic benchmark metrics reflect clean or deterministically perturbed studio renders and must be reported separately from arbitrary unconstrained handheld real-world videos.",
+  "synthetic_clean_scenarios": {
+    "projectile": {
+      "tracker_used": "auto_motion",
+      "predicted_category": "projectile",
+      "tracked_frames": 43,
+      "total_frames": 76,
+      "continuity_pct": 100.0,
+      "processing_fps": 10.79,
+      "runtime_s": 9.575,
+      "estimated_params": {
+        "gravity_g_m_s2": 9.731009029616573,
+        "gravity_uncertainty_m_s2": 0.03771187200608745,
+        "vx0_m_s": 3.19959328693769,
+        "vy0_m_s": 6.15855010047034,
+        "max_height_m": 3.1154056831840116,
+        "flight_time_s": null,
+        "range_m": null,
+        "parabolic_r2": 0.9994695103124493,
+        "parabolic_residual_rmse_m": 0.01823679423008771
+      },
+      "ground_truth": {
+        "g": 9.81,
+        "vx0": 3.2,
+        "vy0": 6.2
+      },
+      "best_competition_model": "ideal_projectile_g981",
+      "competition_holdout_val_nrmse": 0.0121
+    },
+    "pendulum": {
+      "tracker_used": "color_hsv",
+      "predicted_category": "simple_pendulum",
+      "tracked_frames": 121,
+      "total_frames": 121,
+      "continuity_pct": 100.0,
+      "processing_fps": 21.84,
+      "runtime_s": 8.502,
+      "estimated_params": {
+        "dominant_freq_hz": 0.4360160668767536,
+        "period_s": 2.293493464961384,
+        "theta_range_rad": [
+          -0.5996469792044322,
+          0.5985901885167721
+        ],
+        "rod_length_m": 1.203049420001148,
+        "rod_length_std_m": 0.0019324404009326468,
+        "implied_g_m_s2": 9.655355503060925
+      },
+      "ground_truth": {
+        "l": 1.2,
+        "g": 9.81
+      },
+      "best_competition_model": "simple_harmonic",
+      "competition_holdout_val_nrmse": 0.0085
+    },
+    "spring_mass": {
+      "tracker_used": "auto_motion",
+      "predicted_category": "damped_oscillation",
+      "tracked_frames": 121,
+      "total_frames": 121,
+      "continuity_pct": 100.0,
+      "processing_fps": 4.43,
+      "runtime_s": 30.505,
+      "estimated_params": {
+        "dominant_freq_hz": 0.6318571389018413,
+        "period_s": 1.5826362296673355,
+        "angular_freq_rad_s": 3.9700754913845797,
+        "k_over_m_approx": 15.785977296252618,
+        "c_over_m_approx": 0.31290822271143287,
+        "damping_ratio_zeta": 0.03940834669145106
+      },
+      "ground_truth": {
+        "k_over_m": 16.0,
+        "c_over_m": 0.4
+      },
+      "best_competition_model": "damped_harmonic",
+      "competition_holdout_val_nrmse": 0.1266
+    },
+    "bouncing_ball": {
+      "tracker_used": "auto_motion",
+      "predicted_category": "collision_bouncing",
+      "tracked_frames": 90,
+      "total_frames": 90,
+      "continuity_pct": 100.0,
+      "processing_fps": 23.97,
+      "runtime_s": 5.559,
+      "estimated_params": {
+        "mean_speed_m_s": 3.039782569152484,
+        "max_speed_m_s": 6.986757470919429,
+        "displacement_x_m": 4.597753178016288,
+        "displacement_y_m": -2.1511825493232353,
+        "collision_events": 3,
+        "restitution_e": 0.6806142478841185
+      },
+      "ground_truth": {
+        "g": 9.81,
+        "restitution_e": 0.78,
+        "bounces": true
+      },
+      "best_competition_model": "piecewise_inelastic_bounce",
+      "competition_holdout_val_nrmse": 2.1925
+    },
+    "collision": {
+      "tracker_used": "auto_motion",
+      "predicted_category": "collision_bouncing",
+      "tracked_frames": 84,
+      "total_frames": 84,
+      "continuity_pct": 100.0,
+      "processing_fps": 16.89,
+      "runtime_s": 6.796,
+      "estimated_params": {
+        "mean_speed_m_s": 1.5951378211631162,
+        "max_speed_m_s": 2.211481534631283,
+        "displacement_x_m": 0.28325462696102177,
+        "displacement_y_m": 0.007192467802885627,
+        "collision_events": 1,
+        "restitution_e": 0.87949118910048
+      },
+      "ground_truth": {
+        "collision_time_s": 1.2,
+        "restitution_e": 0.85,
+        "u1": 2.0,
+        "u2": -1.6,
+        "v1_post": -1.33,
+        "v2_post": 1.73
+      },
+      "best_competition_model": "piecewise_inelastic_bounce",
+      "competition_holdout_val_nrmse": 0.0459
+    },
+    "double_pendulum": {
+      "tracker_used": "dual_color",
+      "predicted_category": "coupled_oscillation",
+      "tracked_frames": 121,
+      "total_frames": 121,
+      "continuity_pct": 100.0,
+      "processing_fps": 24.09,
+      "runtime_s": 8.639,
+      "estimated_params": {
+        "theta1_range_rad": [
+          -0.5488870846634466,
+          0.5483340262642669
+        ],
+        "theta2_range_rad": [
+          -0.7210559684133787,
+          0.7526742155814761
+        ],
+        "l1_approx_m": 0.9932857372009645,
+        "l2_approx_m": 1.0000667231698006
+      },
+      "ground_truth": {
+        "l1": 1.0,
+        "l2": 1.0,
+        "g": 9.81
+      },
+      "best_competition_model": "constant_velocity",
+      "competition_holdout_val_nrmse": 0.2816
+    },
+    "rotational": {
+      "tracker_used": "color_hsv",
+      "predicted_category": "rotational_motion",
+      "tracked_frames": 91,
+      "total_frames": 91,
+      "continuity_pct": 100.0,
+      "processing_fps": 19.54,
+      "runtime_s": 8.291,
+      "estimated_params": {
+        "mean_omega_rad_s": -3.2010813212466362,
+        "mean_alpha_rad_s2": 0.04224906129255772,
+        "total_sweep_rad": -9.601284288591827,
+        "radius_m": 1.1004384666299303
+      },
+      "ground_truth": {
+        "omega0": 3.2,
+        "radius_m": 1.1
+      },
+      "best_competition_model": "uniform_rotation",
+      "competition_holdout_val_nrmse": 0.0021
+    }
+  },
+  "multi_seed_stress_perturbations": [
+    {
+      "condition": "projectile_gaussian_noise",
+      "seeds": [
+        7,
+        21,
+        42
+      ],
+      "mean_continuity_pct": 100.0,
+      "total_occlusion_recoveries": 0,
+      "mean_gravity_rel_error_pct": 12.07,
+      "mean_period_rel_error_pct": null
+    },
+    {
+      "condition": "projectile_low_15fps",
+      "seeds": [
+        7,
+        21,
+        42
+      ],
+      "mean_continuity_pct": 100.0,
+      "total_occlusion_recoveries": 0,
+      "mean_gravity_rel_error_pct": 36.21,
+      "mean_period_rel_error_pct": null
+    },
+    {
+      "condition": "pendulum_occlusion_gap",
+      "seeds": [
+        7,
+        21,
+        42
+      ],
+      "mean_continuity_pct": 95.04,
+      "total_occlusion_recoveries": 3,
+      "mean_gravity_rel_error_pct": null,
+      "mean_period_rel_error_pct": 1.35
+    },
+    {
+      "condition": "pendulum_camera_shake",
+      "seeds": [
+        7,
+        21,
+        42
+      ],
+      "mean_continuity_pct": 100.0,
+      "total_occlusion_recoveries": 0,
+      "mean_gravity_rel_error_pct": null,
+      "mean_period_rel_error_pct": 2.34
+    }
+  ]
+}

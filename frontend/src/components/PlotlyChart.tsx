@@ -45,6 +45,7 @@ interface PlotlyChartProps {
   cursorX?: number | null;
   activeMarker?: { x: number; y: number; name?: string; color?: string } | null;
   hideToolbar?: boolean;
+  onPointClick?: (point: { x: number | string; y: number; pointIndex: number }) => void;
 }
 
 const DEFAULT_PALETTE = [
@@ -229,10 +230,13 @@ export function PlotlyChart({
   cursorX = null,
   activeMarker = null,
   hideToolbar = false,
+  onPointClick,
 }: PlotlyChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
   const plotlyModRef = useRef<any>(null);
+  const onPointClickRef = useRef(onPointClick);
+  onPointClickRef.current = onPointClick;
   const [useLogY, setUseLogY] = useState<boolean>(yLog);
   const [expanded, setExpanded] = useState<boolean>(false);
   const uid = useId();
@@ -257,6 +261,22 @@ export function PlotlyChart({
       cursorX,
       activeMarker,
     });
+    const pEl = el as any;
+    if (typeof pEl.removeAllListeners === "function") {
+      pEl.removeAllListeners("plotly_click");
+    }
+    if (typeof pEl.on === "function" && onPointClickRef.current) {
+      pEl.on("plotly_click", (evt: any) => {
+        const pt = evt?.points?.[0];
+        if (pt && onPointClickRef.current) {
+          onPointClickRef.current({
+            x: pt.x,
+            y: Number(pt.y),
+            pointIndex: Number(pt.pointIndex ?? 0),
+          });
+        }
+      });
+    }
   }, [traces, xLabel, yLabel, y2Label, useLogY, barmode, aspectEqual, yInverted, cursorX, activeMarker]);
 
   useEffect(() => {

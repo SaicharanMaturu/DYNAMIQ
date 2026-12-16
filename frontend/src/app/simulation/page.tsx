@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { Pause, Play, RotateCcw } from "lucide-react";
-import { apiRequest, getDefaultICs, getDefaultParams, SystemSpec } from "@/lib/api";
+import { apiRequest, getDefaultICs, getDefaultParams, peekVisionHandoff, SystemSpec } from "@/lib/api";
 import { PhysicsScene3D } from "@/components/PhysicsScene3D";
 import { PlotlyChart } from "@/components/PlotlyChart";
 import { LearningModePanel } from "@/components/LearningModePanel";
@@ -89,6 +89,7 @@ export default function PhysicsSimulationLabPage() {
 
   useEffect(() => {
     const qSys = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("system") : null;
+    const handoff = peekVisionHandoff();
     apiRequest("/api/library/systems")
       .then((res) => {
         setSystems(res.systems);
@@ -97,6 +98,18 @@ export default function PhysicsSimulationLabPage() {
           setSystemId(found.id);
           const dp = getDefaultParams(found);
           const dic = getDefaultICs(found);
+          if (handoff && handoff.system_id === found.id) {
+            if (handoff.parameters) {
+              for (const [k, v] of Object.entries(handoff.parameters)) {
+                if (k in dp && typeof v === "number" && Number.isFinite(v)) dp[k] = v;
+              }
+            }
+            if (handoff.initial_conditions) {
+              for (const [k, v] of Object.entries(handoff.initial_conditions)) {
+                if (k in dic && typeof v === "number" && Number.isFinite(v)) dic[k] = v;
+              }
+            }
+          }
           setParams(dp);
           setIcs(dic);
           setTEnd(found.default_duration);

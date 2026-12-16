@@ -18,6 +18,7 @@ import torch
 import torch.nn as nn
 from scipy.integrate import solve_ivp
 
+from app.engines.pcamd_v2 import adaptive_savgol_smooth_and_diff
 from app.engines.simulation import run_simulation
 from app.engines.systems import default_initial_conditions, default_parameters, get_system_spec
 
@@ -222,6 +223,8 @@ def train_and_evaluate_lnn(
     dt: float = 0.02,
     unseen_initial_conditions: dict[str, float] | None = None,
     seed: int = 42,
+    observed_t: list[float] | None = None,
+    observed_states: dict[str, list[float]] | None = None,
 ) -> dict[str, Any]:
     """Train a Lagrangian Neural Network and evaluate on unseen test trajectories."""
     if system_id not in SUPPORTED_LNN_SYSTEMS:
@@ -243,14 +246,41 @@ def train_and_evaluate_lnn(
     torch.manual_seed(seed)
     np.random.seed(seed)
 
-    z_np, acc_np, traj_ids_np, coord_names, vel_names = _generate_multi_ic_dataset(
-        system_id=system_id,
-        parameters=params,
-        n_trajectories=n_trajectories,
-        t_end=t_end,
-        dt=dt,
-        seed=seed,
-    )
+    using_observed_dataset = bool(observed_t and observed_states)
+    if using_observed_dataset:
+        t_obs_arr = np.asarray(observed_t, dtype=float)
+        coord_names = [c.name for c in spec.coordinates if c.name in observed_states]  # type: ignore[arg-type]
+        if len(coord_names) != spec.dof:
+            raise ValueError(
+                f"Observed dataset must provide generalized coordinates {[c.name for c in spec.coordinates]} for '{system_id}'."
+            )
+        vel_names = [c.vel_name for c in spec.coordinates]
+        q_raw = np.column_stack([np.asarray(observed_states[c], dtype=float) for c in coord_names])  # type: ignore[index]
+        has_v = all(v in observed_states for v in vel_names)  # type: ignore[operator]
+        v_raw = (
+            np.column_stack([np.asarray(observed_states[v], dtype=float) for v in vel_names])  # type: ignore[index]
+            if has_v
+            else None
+        )
+        sm = adaptive_savgol_smooth_and_diff(t_obs_arr, q_raw, V_obs=v_raw, enable_physical_time=True)
+        trim = sm["trim"]
+        sl = slice(trim, len(t_obs_arr) - trim) if len(t_obs_arr) - 2 * trim >= 12 else slice(None)
+        q_mat = sm["Q_smooth"][sl]
+        v_mat = sm["V_smooth"][sl]
+        acc_np = sm["Q_ddot"][sl]
+        z_np = np.hstack([q_mat, v_mat])
+        eff_n_traj = 1
+        traj_ids_np = np.zeros(len(z_np), dtype=int)
+    else:
+        z_np, acc_np, traj_ids_np, coord_names, vel_names = _generate_multi_ic_dataset(
+            system_id=system_id,
+            parameters=params,
+            n_trajectories=n_trajectories,
+            t_end=t_end,
+            dt=dt,
+            seed=seed,
+        )
+        eff_n_traj = n_trajectories
 
     z_tensor = torch.tensor(z_np, dtype=torch.float32)
     acc_tensor = torch.tensor(acc_np, dtype=torch.float32)
@@ -285,12 +315,12 @@ def train_and_evaluate_lnn(
 
         # 3. Conservation Loss: Intra-trajectory variance of learned Hamiltonian H_theta
         loss_cons = torch.tensor(0.0, dtype=torch.float32)
-        for tid in range(n_trajectories):
+        for tid in range(eff_n_traj):
             mask = traj_ids_tensor == tid
             if torch.sum(mask) > 1:
                 h_traj = out["hamiltonian"][mask]
                 loss_cons = loss_cons + torch.var(h_traj, unbiased=False)
-        loss_cons = loss_cons / max(1, n_trajectories)
+        loss_cons = loss_cons / max(1, eff_n_traj)
 
         # Warm up physics/conservation penalties cleanly
         phys_ramp = min(1.0, max(0.0, (epoch - 0.25 * epochs) / max(1.0, 0.25 * epochs)))
@@ -388,6 +418,8 @@ def train_and_evaluate_lnn(
         "method": "Lagrangian Neural Network (LNN)",
         "system_id": system_id,
         "system_name": spec.name,
+        "data_source": "observed_video_or_dataset" if using_observed_dataset else "synthetic_multi_ic_simulation",
+        "training_samples": int(len(z_np)),
         "conservative_parameters_used": params,
         "architecture": {
             "dof": spec.dof,

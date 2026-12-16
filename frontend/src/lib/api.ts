@@ -250,3 +250,54 @@ export function mergeLocalRuns(remote: any[]): any[] {
   }
   return Array.from(map.values());
 }
+
+
+export interface VisionHandoffPayload {
+  video_id: string;
+  system_id: string;
+  dataset_id?: string | null;
+  is_calibrated?: boolean;
+  parameters?: Record<string, number> | null;
+  initial_conditions?: Record<string, number> | null;
+  motion_category?: string | null;
+  pcamd_v2?: any;
+  model_competition?: any;
+  theory_experiment_ai_comparison?: any;
+  experiment_understanding?: any;
+  markdown_report?: string | null;
+  created_at: string;
+}
+
+export function saveVisionHandoff(payload: Omit<VisionHandoffPayload, "created_at">): void {
+  if (typeof window === "undefined") return;
+  try {
+    const full: VisionHandoffPayload = {
+      ...payload,
+      created_at: new Date().toISOString(),
+    };
+    window.localStorage.setItem(VISION_HANDOFF_KEY, JSON.stringify(full));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function peekVisionHandoff(): VisionHandoffPayload | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(VISION_HANDOFF_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as VisionHandoffPayload;
+    return parsed && parsed.system_id ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearVisionHandoff(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(VISION_HANDOFF_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
