@@ -126,18 +126,22 @@ export default function VideoToPhysicsLabPage() {
   const [manualPoints, setManualPoints] = useState<Record<string, [number, number]>>({});
   const [boxDragStart, setBoxDragStart] = useState<[number, number] | null>(null);
 
-  // Playback cursor synchronized with charts
+  // Playback cursor synchronized with charts + double-buffered memory canvas cache
   const [framePosIdx, setFramePosIdx] = useState<number>(0);
   const [playing, setPlaying] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [reanalyzing, setReanalyzing] = useState<boolean>(false);
   const [discovering, setDiscovering] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [framesMap, setFramesMap] = useState<Record<string, string>>({});
+  const [canvasReadyTick, setCanvasReadyTick] = useState<number>(0);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const videoCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const decodedImgCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const [uploadedFileName, setUploadedFileName] = useState<string>("");
 
-  const syncControlsFromResult = (res: any) => {
+  const syncControlsFromResult = (res: any, replaceFrames = true) => {
     const vm = res?.video_metadata || {};
     if (vm.tracker_method) setTrackerMethod(vm.tracker_method);
     if (vm.origin_mode) setOriginMode(vm.origin_mode);
@@ -145,6 +149,28 @@ export default function VideoToPhysicsLabPage() {
     setIsCalibrated(Boolean(vm.is_calibrated));
     if (vm.pixels_per_meter) setPixelsPerMeter(String(Number(vm.pixels_per_meter).toFixed(2)));
     if (res?.parameter_inference?.motion_model) setMotionModel("auto");
+
+    const incoming = res?.client_frames_b64;
+    if (replaceFrames) {
+      decodedImgCacheRef.current.clear();
+    }
+    if (incoming && typeof incoming === "object") {
+      const nextEntries: Record<string, string> = {};
+      Object.entries(incoming).forEach(([k, v]) => {
+        if (typeof v === "string" && v.startsWith("data:image")) {
+          nextEntries[String(k)] = v;
+          if (!decodedImgCacheRef.current.has(String(k))) {
+            const img = new Image();
+            img.onload = () => setCanvasReadyTick((t) => t + 1);
+            img.src = v;
+            decodedImgCacheRef.current.set(String(k), img);
+          }
+        }
+      });
+      setFramesMap((prev) => (replaceFrames ? nextEntries : { ...prev, ...nextEntries }));
+    } else if (replaceFrames) {
+      setFramesMap({});
+    }
   };
 
   const loadSample = async (scenario: string) => {
@@ -305,7 +331,7 @@ export default function VideoToPhysicsLabPage() {
         body: JSON.stringify(bodyPayload),
       });
       setAnalysis(res);
-      syncControlsFromResult(res);
+      syncControlsFromResult(res, false);
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -318,12 +344,13 @@ export default function VideoToPhysicsLabPage() {
     setDiscovering(true);
     setError(null);
     try {
+      const { client_frames_b64: _omitFrames, preview_frames: _omitPrev, ...cleanSnapshot } = analysis;
       const res = await apiRequest(`/api/vision/to-physics/${analysis.video_id}`, {
         method: "POST",
         body: JSON.stringify({
           system_id: motionModel === "auto" ? null : motionModel,
           allow_dimensionless_pendulum: true,
-          analysis_snapshot: analysis,
+          analysis_snapshot: cleanSnapshot,
         }),
       });
       setPhysicsRes(res);
@@ -394,32 +421,76 @@ export default function VideoToPhysicsLabPage() {
     }
   };
 
-  // Synchronized frame playback timer
+  // Synchronized frame playback timer via rAF delta accumulator (smooth 30-60fps, zero stutter)
   const traj = analysis?.trajectory;
   const frameIndices: number[] = traj?.frame_indices || [];
   const totalTrackedFrames = frameIndices.length;
 
   useEffect(() => {
     if (!playing || totalTrackedFrames <= 1) return;
-    const stepMs = Math.max(40, Math.round(1000 / Math.min(30, analysis?.video_metadata?.fps_used || 20)));
-    const t = window.setInterval(() => {
-      setFramePosIdx((prev) => (prev + 1) % totalTrackedFrames);
-    }, stepMs);
-    return () => window.clearInterval(t);
+    const targetFps = Math.max(8, Math.min(35, Number(analysis?.video_metadata?.fps_used) || 24));
+    const stepMs = 1000 / targetFps;
+    let rafId = 0;
+    let lastMs = performance.now();
+    let accum = 0;
+
+    const tick = (now: number) => {
+      const delta = Math.min(120, now - lastMs);
+      lastMs = now;
+      accum += delta;
+      if (accum >= stepMs) {
+        const steps = Math.max(1, Math.floor(accum / stepMs));
+        accum -= steps * stepMs;
+        setFramePosIdx((prev) => (prev + steps) % totalTrackedFrames);
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
   }, [playing, totalTrackedFrames, analysis?.video_metadata?.fps_used]);
 
-  const currentFrameIdx = frameIndices[Math.min(framePosIdx, Math.max(0, totalTrackedFrames - 1))] ?? 0;
-  const currentTime = traj?.time?.[Math.min(framePosIdx, Math.max(0, totalTrackedFrames - 1))] ?? 0;
-  const clientFramesB64: string[] | undefined = analysis?.client_frames_b64;
-  const frameImgSrc =
-    clientFramesB64 && clientFramesB64[framePosIdx]
-      ? clientFramesB64[framePosIdx]
-      : analysis?.video_id
-      ? `${API_BASE_URL}/api/vision/frame/${analysis.video_id}/${currentFrameIdx}?show_overlay=${showOverlay ? "true" : "false"}&fmt=jpeg`
-      : null;
-
+  const safePosIdx = Math.min(framePosIdx, Math.max(0, totalTrackedFrames - 1));
+  const currentFrameIdx = frameIndices[safePosIdx] ?? 0;
+  const currentTime = traj?.time?.[safePosIdx] ?? 0;
   const vidW = analysis?.video_metadata?.width_px || 640;
   const vidH = analysis?.video_metadata?.height_px || 480;
+
+  // Double-buffered Canvas frame painting (zero DOM <img> flash or network stutter)
+  useEffect(() => {
+    const canvas = videoCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const key = String(currentFrameIdx);
+    const cachedImg = decodedImgCacheRef.current.get(key);
+    if (cachedImg && cachedImg.complete && cachedImg.naturalWidth > 0) {
+      ctx.drawImage(cachedImg, 0, 0, canvas.width, canvas.height);
+      return;
+    }
+
+    const memUrl = framesMap[key];
+    if (memUrl) {
+      const img = new Image();
+      img.onload = () => {
+        decodedImgCacheRef.current.set(key, img);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      };
+      img.src = memUrl;
+      return;
+    }
+
+    if (analysis?.video_id) {
+      const fallbackUrl = `${API_BASE_URL}/api/vision/frame/${analysis.video_id}/${currentFrameIdx}?show_overlay=false&fmt=jpeg`;
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        decodedImgCacheRef.current.set(key, img);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      };
+      img.src = fallbackUrl;
+    }
+  }, [currentFrameIdx, framesMap, canvasReadyTick, analysis?.video_id, vidW, vidH]);
 
   const getVideoPxCoords = (e: React.MouseEvent<HTMLDivElement>): [number, number] => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -684,7 +755,7 @@ export default function VideoToPhysicsLabPage() {
                     ))}
                   </div>
 
-                  {/* Frame Image + Interactive Click/Drag Surface */}
+                  {/* Double-buffered Canvas + Real-time SVG Tracking Overlay */}
                   <div
                     onMouseDown={handleVideoMouseDown}
                     onMouseUp={handleVideoMouseUp}
@@ -692,15 +763,51 @@ export default function VideoToPhysicsLabPage() {
                       canvasTool === "inspect" ? "cursor-default" : "cursor-crosshair"
                     }`}
                   >
-                    {frameImgSrc ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={frameImgSrc} alt="Tracked physics frame" className="w-full h-full object-fill select-none pointer-events-none" />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-xs text-slate-500">Loading frame...</div>
-                    )}
+                    <canvas
+                      ref={videoCanvasRef}
+                      width={vidW}
+                      height={vidH}
+                      className="w-full h-full object-fill select-none pointer-events-none block"
+                    />
 
-                    {/* Lightweight SVG feedback overlay for pending clicks */}
+                    {/* Crisp interactive trajectory, dual-bob markers & calibration SVG overlay */}
                     <svg viewBox={`0 0 ${vidW} ${vidH}`} className="absolute inset-0 w-full h-full pointer-events-none">
+                      {showOverlay && traj?.pixel_u?.length > 1 && (
+                        <>
+                          <polyline
+                            fill="none"
+                            stroke="#facc15"
+                            strokeWidth="2.5"
+                            strokeOpacity="0.9"
+                            points={traj.pixel_u
+                              .slice(0, safePosIdx + 1)
+                              .map((pu: number, idx: number) => `${pu},${traj.pixel_v[idx]}`)
+                              .join(" ")}
+                          />
+                          {traj.pixel_u[safePosIdx] != null && traj.pixel_v[safePosIdx] != null && (
+                            <g>
+                              <circle cx={traj.pixel_u[safePosIdx]} cy={traj.pixel_v[safePosIdx]} r="11" fill="none" stroke="#22d3ee" strokeWidth="2" />
+                              <line x1={traj.pixel_u[safePosIdx] - 8} y1={traj.pixel_v[safePosIdx]} x2={traj.pixel_u[safePosIdx] + 8} y2={traj.pixel_v[safePosIdx]} stroke="#22d3ee" strokeWidth="2" />
+                              <line x1={traj.pixel_u[safePosIdx]} y1={traj.pixel_v[safePosIdx] - 8} x2={traj.pixel_u[safePosIdx]} y2={traj.pixel_v[safePosIdx] + 8} stroke="#22d3ee" strokeWidth="2" />
+                            </g>
+                          )}
+                          {traj.secondary_pixel_u?.length > safePosIdx && traj.secondary_pixel_v?.[safePosIdx] != null && (
+                            <>
+                              <polyline
+                                fill="none"
+                                stroke="#e879f9"
+                                strokeWidth="2"
+                                strokeOpacity="0.85"
+                                points={traj.secondary_pixel_u
+                                  .slice(0, safePosIdx + 1)
+                                  .map((su: number, idx: number) => `${su},${traj.secondary_pixel_v[idx]}`)
+                                  .join(" ")}
+                              />
+                              <circle cx={traj.secondary_pixel_u[safePosIdx]} cy={traj.secondary_pixel_v[safePosIdx]} r="10" fill="none" stroke="#e879f9" strokeWidth="2" />
+                            </>
+                          )}
+                        </>
+                      )}
                       {calibP1 && <circle cx={calibP1[0]} cy={calibP1[1]} r="5" fill="#22d3ee" />}
                       {calibP1 && calibP2 && (
                         <>

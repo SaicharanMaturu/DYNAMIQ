@@ -156,23 +156,25 @@ def _encode_frame_png_base64(frame: np.ndarray, max_width: int = 520) -> str:
 def extract_compact_playback_frames(
     video_path: Path,
     frame_indices: list[int],
-    max_width: int = 480,
-    max_total_bytes: int = 1_500_000,
+    max_width: int = 380,
+    max_total_bytes: int = 2_600_000,
 ) -> dict[str, str]:
-    """Return lightweight JPEG data URLs keyed by frame index so client playback has 0 404s."""
+    """Return lightweight JPEG data URLs keyed by string frame index so client playback runs at 60fps locally."""
     out: dict[str, str] = {}
     if not frame_indices:
         return out
+    eff_width = 300 if len(frame_indices) > 130 else max_width
+    eff_qual = 54 if len(frame_indices) > 130 else 62
     total_len = 0
     for f_idx in frame_indices[:_MAX_CACHED_FRAMES_PER_VIDEO]:
         frm = _get_cached_frame(video_path, int(f_idx))
         if frm is None:
             continue
         h, w = frm.shape[:2]
-        if w > max_width:
-            scale = max_width / float(w)
-            frm = cv2.resize(frm, (max_width, max(1, int(round(h * scale)))))
-        ok, buf = cv2.imencode(".jpg", frm, [int(cv2.IMWRITE_JPEG_QUALITY), 68])
+        if w > eff_width:
+            scale = eff_width / float(w)
+            frm = cv2.resize(frm, (eff_width, max(1, int(round(h * scale)))))
+        ok, buf = cv2.imencode(".jpg", frm, [int(cv2.IMWRITE_JPEG_QUALITY), eff_qual])
         if not ok:
             continue
         data_url = "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")

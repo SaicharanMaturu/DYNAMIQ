@@ -1436,10 +1436,10 @@ async def api_vision_upload(
             "manual_points": {str(k): list(v) for k, v in (manual_parsed or {}).items()},
         }
         out = _save_vision_bundle(video_id, dest, cfg, analysis, is_sample=False)
-        out["client_frames_b64"] = extract_compact_playback_frames(
+        frames_map = extract_compact_playback_frames(
             dest, out.get("trajectory", {}).get("frame_indices", [])
         )
-        return out
+        return {**out, "client_frames_b64": frames_map}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Video analysis failed: {exc}") from exc
 
@@ -1523,10 +1523,10 @@ def api_vision_analyze_frames(req: VisionFramesAnalyzeRequest) -> dict[str, Any]
             "manual_points": {str(k): list(v) for k, v in (manual_parsed or {}).items()},
         }
         out = _save_vision_bundle(video_id, dest, cfg, analysis, is_sample=False)
-        out["client_frames_b64"] = extract_compact_playback_frames(
+        frames_map = extract_compact_playback_frames(
             dest, out.get("trajectory", {}).get("frame_indices", [])
         )
-        return out
+        return {**out, "client_frames_b64": frames_map}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Frame sequence analysis failed: {exc}") from exc
 
@@ -1581,9 +1581,13 @@ def api_vision_sample(req: SampleVisionRequest) -> dict[str, Any]:
             "use_kalman": req.use_kalman,
             "is_calibrated": req.is_calibrated,
         }
-        return _save_vision_bundle(
+        out = _save_vision_bundle(
             video_id, video_path, cfg, analysis, ground_truth=sample_info["ground_truth"], is_sample=True
         )
+        frames_map = extract_compact_playback_frames(
+            video_path, out.get("trajectory", {}).get("frame_indices", [])
+        )
+        return {**out, "client_frames_b64": frames_map}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Sample video tracking failed: {exc}") from exc
 
@@ -1686,7 +1690,7 @@ def api_vision_reanalyze(video_id: str, req: VisionReanalyzeRequest) -> dict[str
             manual_points=manual_map,
         )
         cfg = req.model_dump()
-        return _save_vision_bundle(
+        out = _save_vision_bundle(
             video_id,
             vpath,
             cfg,
@@ -1694,6 +1698,10 @@ def api_vision_reanalyze(video_id: str, req: VisionReanalyzeRequest) -> dict[str
             ground_truth=meta.get("ground_truth"),
             is_sample=bool(meta.get("is_sample")),
         )
+        frames_map = extract_compact_playback_frames(
+            vpath, out.get("trajectory", {}).get("frame_indices", [])
+        )
+        return {**out, "client_frames_b64": frames_map}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Reanalysis failed: {exc}") from exc
 
