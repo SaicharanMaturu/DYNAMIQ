@@ -427,7 +427,7 @@ export function DiscoveryCompetitionPanel({ physicsRes, analysis }: { physicsRes
   const overlay = cmp3.overlay || {};
   const overlayTraces: any[] = [];
   if (overlay.time && overlay.observed) {
-    overlayTraces.push({ x: overlay.time, y: overlay.observed, name: "Observed Video Track", mode: "markers", marker: { color: "#e2e8f0", size: 4 } });
+    overlayTraces.push({ x: overlay.time, y: overlay.observed, name: "Observed Video Track", mode: "markers", marker: { color: "#64748b", size: 5 } });
   }
   if (overlay.theoretical) {
     overlayTraces.push({ x: overlay.time, y: overlay.theoretical, name: "A. Theoretical Simulation", line: { color: "#22d3ee", width: 2.2 } });
@@ -443,14 +443,14 @@ export function DiscoveryCompetitionPanel({ physicsRes, analysis }: { physicsRes
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Cross-Platform 14-Section Lab Integration */}
-      <div className="sci-panel p-4 space-y-2.5">
-        <div className="flex items-center gap-2 text-xs font-semibold text-cyan-300">
+      <div className="sci-panel p-5 sm:p-6 space-y-3.5">
+        <div className="flex items-center gap-2 text-sm font-semibold text-cyan-300">
           <Sparkles className="h-4 w-4" />
-          Send Video Dataset & Estimated Physics to Any DYNAMIQ Lab
+          Send Video Dataset &amp; Estimated Physics to Any DYNAMIQ Lab
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2.5">
           {[
             ["Math Derivation", "/derivation"],
             ["Physics Simulation", "/simulation"],
@@ -463,8 +463,8 @@ export function DiscoveryCompetitionPanel({ physicsRes, analysis }: { physicsRes
             ["Experiment Workflow", "/experiments"],
             ["History & Reports", "/history"],
           ].map(([label, path]) => (
-            <button key={path} onClick={() => bridgeToLab(path)} className="sci-btn-secondary text-[11px] py-1 px-2.5">
-              {label} <ArrowUpRight className="h-3 w-3 text-cyan-400" />
+            <button key={path} onClick={() => bridgeToLab(path)} className="sci-btn-secondary text-xs py-1.5 px-3">
+              {label} <ArrowUpRight className="h-3.5 w-3.5 text-cyan-400" />
             </button>
           ))}
         </div>

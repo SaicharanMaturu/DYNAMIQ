@@ -839,7 +839,7 @@ export default function VideoToPhysicsLabPage() {
                   </div>
 
                   {/* Annotation / Calibration Toolbar */}
-                  <div className="flex flex-wrap gap-1.5 text-[11px]">
+                  <div className="flex flex-wrap gap-2 text-xs">
                     {[
                       ["inspect", "Inspect", MousePointer2],
                       ["multi_target", "Click/Box Object(s)", Target],
@@ -852,11 +852,11 @@ export default function VideoToPhysicsLabPage() {
                       <button
                         key={toolKey}
                         onClick={() => setCanvasTool(toolKey)}
-                        className={`px-2 py-1 rounded border inline-flex items-center gap-1 ${
-                          canvasTool === toolKey ? "bg-cyan-500/20 border-cyan-500/50 text-cyan-200" : "border-slate-800 text-slate-400 hover:text-white"
+                        className={`px-3 py-1.5 rounded-lg border font-medium inline-flex items-center gap-1.5 transition ${
+                          canvasTool === toolKey ? "bg-cyan-500/20 border-cyan-500/50 text-cyan-200" : "border-slate-800 text-slate-400 hover:text-white hover:border-slate-700"
                         }`}
                       >
-                        <Icon className="h-3 w-3" /> {lbl}
+                        <Icon className="h-3.5 w-3.5" /> {lbl}
                       </button>
                     ))}
                   </div>
@@ -1059,10 +1059,10 @@ export default function VideoToPhysicsLabPage() {
 
               {/* Stage 2 & 3 Controls: Tracker, Calibration (Ruler, Homography, Ref Object, Lens k1) & Reconstruction */}
               {(activeStage === 2 || activeStage === 3 || activeStage === 4) && (
-                <div className="sci-panel p-4 space-y-4">
+                <div className="sci-panel p-5 sm:p-6 space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-white">
-                      Tracker, Spatial Calibration & Signal Reconstruction Settings
+                    <h3 className="font-display text-base font-bold text-white">
+                      Tracker, Spatial Calibration &amp; Signal Reconstruction Settings
                     </h3>
                     <button onClick={() => triggerReanalyze()} disabled={reanalyzing} className="sci-btn-primary text-xs">
                       <RefreshCw className={`h-3.5 w-3.5 ${reanalyzing ? "animate-spin" : ""}`} />
@@ -1070,9 +1070,9 @@ export default function VideoToPhysicsLabPage() {
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
                     <div>
-                      <label className="text-[11px] text-slate-400">Tracking Algorithm</label>
+                      <label className="text-xs font-medium text-slate-400">Tracking Algorithm</label>
                       <select value={trackerMethod} onChange={(e) => setTrackerMethod(e.target.value)} className="sci-input mt-1 w-full">
                         <option value="auto_motion">Auto Motion (Zero-Color Universal)</option>
                         <option value="hybrid_box">Hybrid Box (KLT + Template + MIL)</option>

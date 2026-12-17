@@ -527,21 +527,21 @@ export function LivePhysicsPanel({ onPromoteFramesToVision }: LivePhysicsPanelPr
   const unitLabel = prelim?.units || (isCalibrated ? "m" : "px");
 
   return (
-    <div className="space-y-4">
-      <div className="sci-panel p-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5">
+      <div className="sci-panel p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Radio className={`h-4 w-4 ${statusState === "running" ? "text-emerald-400 animate-pulse" : "text-cyan-400"}`} />
-            <h2 className="text-sm font-semibold text-white">Real-Time Live Physics Capture Lab</h2>
-            <span className="rounded-full border border-amber-500/40 bg-amber-950/30 px-2 py-0.5 text-[10px] font-mono text-amber-300">
+            <h2 className="font-display text-base sm:text-lg font-bold text-white">Real-Time Live Physics Capture Lab</h2>
+            <span className={statusState === "running" ? "sci-pill-pass font-mono" : "sci-pill-warn font-mono"}>
               {statusState === "running" ? "LIVE STREAMING" : "PRELIMINARY TRACKER"}
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs sm:text-sm text-slate-400 mt-1.5">
             Real-time optical patch tracking runs locally at interactive frame rates; promote recorded buffer to full OpenCV + PCAMD 2.0 discovery when stopped.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2.5">
           <button onClick={startWebcam} className="sci-btn-primary text-xs">
             <Camera className="h-3.5 w-3.5" /> Start Live Webcam
           </button>
@@ -570,39 +570,35 @@ export function LivePhysicsPanel({ onPromoteFramesToVision }: LivePhysicsPanelPr
       </div>
 
       {camError && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 text-xs text-amber-200">{camError}</div>
+        <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-3.5 text-xs text-amber-200">{camError}</div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Live Viewport & Replay */}
-        <div className="lg:col-span-6 sci-panel p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex gap-1.5">
+        <div className="lg:col-span-6 sci-panel p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
+            <div className="sci-segment">
               <button
                 onClick={() => setToolMode("select")}
-                className={`px-2.5 py-1 rounded border text-[11px] inline-flex items-center gap-1 ${
-                  toolMode === "select" ? "bg-cyan-500/20 border-cyan-500/50 text-cyan-200" : "border-slate-700 text-slate-300"
-                }`}
+                className={`sci-segment-btn ${toolMode === "select" ? "sci-segment-btn-active" : ""}`}
               >
-                <Target className="h-3 w-3" /> Select Object
+                <Target className="h-3.5 w-3.5" /> Select Object
               </button>
               <button
                 onClick={() => setToolMode("calibrate")}
-                className={`px-2.5 py-1 rounded border text-[11px] inline-flex items-center gap-1 ${
-                  toolMode === "calibrate" ? "bg-violet-500/20 border-violet-500/50 text-violet-200" : "border-slate-700 text-slate-300"
-                }`}
+                className={`sci-segment-btn ${toolMode === "calibrate" ? "sci-segment-btn-active" : ""}`}
               >
-                <Ruler className="h-3 w-3" /> 2-Pt Live Calib
+                <Ruler className="h-3.5 w-3.5" /> 2-Pt Live Calib
               </button>
             </div>
-            <div className="flex items-center gap-2 text-[11px] text-slate-400">
+            <div className="flex items-center gap-2 text-xs text-slate-400">
               <span>Ref (m):</span>
               <input
                 type="number"
                 step="0.05"
                 value={calibLenM}
                 onChange={(e) => setCalibLenM(e.target.value)}
-                className="sci-input w-16 py-0.5 px-1.5 text-[11px]"
+                className="sci-input w-20 py-1 px-2 text-xs"
               />
               <span className="font-mono text-cyan-300">
                 {isCalibrated && pixelsPerMeter ? `${pixelsPerMeter.toFixed(1)} px/m` : "Uncalibrated"}
@@ -672,15 +668,15 @@ export function LivePhysicsPanel({ onPromoteFramesToVision }: LivePhysicsPanelPr
         </div>
 
         {/* Live Telemetry & Preliminary Model */}
-        <div className="lg:col-span-6 sci-panel p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
-            <div className="flex flex-wrap gap-1.5">
+        <div className="lg:col-span-6 sci-panel p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div className="sci-segment">
               {(["position", "velocity", "acceleration", "trajectory"] as const).map((tab) => (
                 <button
                   key={tab}
                   onClick={() => setChartTab(tab)}
-                  className={`px-2.5 py-1 rounded text-[11px] capitalize ${
-                    chartTab === tab ? "bg-cyan-500/20 text-cyan-200 border border-cyan-500/40" : "text-slate-400 hover:text-white"
+                  className={`sci-segment-btn capitalize ${
+                    chartTab === tab ? "sci-segment-btn-active" : ""
                   }`}
                 >
                   {tab}
@@ -688,7 +684,7 @@ export function LivePhysicsPanel({ onPromoteFramesToVision }: LivePhysicsPanelPr
               ))}
             </div>
             {prelim?.motion_classification && (
-              <span className="text-[11px] font-mono text-emerald-300 inline-flex items-center gap-1">
+              <span className="sci-pill-pass font-mono">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 PRELIMINARY: {prelim.motion_classification.predicted_category} ({Math.round((prelim.motion_classification.confidence || 0) * 100)}%)
               </span>
@@ -735,30 +731,30 @@ export function LivePhysicsPanel({ onPromoteFramesToVision }: LivePhysicsPanelPr
           )}
 
           {prelim?.ready && (
-            <div className="sci-subsurface p-3 grid grid-cols-3 gap-2 text-xs">
-              <div>
-                <div className="text-[10px] text-slate-400 uppercase">Prelim Speed</div>
-                <div className="font-mono text-white">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sci-metric">
+                <div className="sci-metric-label">Prelim Speed</div>
+                <div className="sci-metric-value text-base">
                   {Number(prelim.preliminary_estimates?.mean_speed || 0).toFixed(2)} {unitLabel}/s
                 </div>
               </div>
-              <div>
-                <div className="text-[10px] text-slate-400 uppercase">Dominant Freq</div>
-                <div className="font-mono text-white">
+              <div className="sci-metric">
+                <div className="sci-metric-label">Dominant Freq</div>
+                <div className="sci-metric-value text-base">
                   {prelim.preliminary_estimates?.dominant_freq_hz != null
                     ? `${Number(prelim.preliminary_estimates.dominant_freq_hz).toFixed(3)} Hz`
                     : "n/a"}
                 </div>
               </div>
-              <div>
-                <div className="text-[10px] text-slate-400 uppercase">Prelim Gravity</div>
-                <div className="font-mono text-white">
+              <div className="sci-metric">
+                <div className="sci-metric-label">Prelim Gravity</div>
+                <div className="sci-metric-value text-base">
                   {prelim.preliminary_estimates?.gravity_g_m_s2 != null
                     ? `${Number(prelim.preliminary_estimates.gravity_g_m_s2).toFixed(2)} m/s^2`
                     : "n/a"}
                 </div>
               </div>
-              <div className="col-span-3 text-[11px] text-amber-300/90 border-t border-slate-800 pt-1.5">
+              <div className="sm:col-span-3 sci-subsurface px-3.5 py-2.5 text-xs text-amber-300">
                 {prelim.status_note}
               </div>
             </div>

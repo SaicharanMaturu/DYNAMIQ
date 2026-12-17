@@ -786,30 +786,39 @@ html[data-theme="daylight"] .bg-cyan-500\/25 {
   background-color: rgba(8, 145, 178, 0.09) !important;
 }
 
+html[data-theme="daylight"] .bg-emerald-950\/60,
+html[data-theme="daylight"] .bg-emerald-950\/40,
 html[data-theme="daylight"] .bg-emerald-950\/30,
 html[data-theme="daylight"] .bg-emerald-950\/20,
-html[data-theme="daylight"] .bg-emerald-500\/15 {
-  background-color: rgba(5, 150, 105, 0.09) !important;
+html[data-theme="daylight"] .bg-emerald-500\/15,
+html[data-theme="daylight"] .bg-emerald-500\/20 {
+  background-color: rgba(5, 150, 105, 0.1) !important;
 }
 
+html[data-theme="daylight"] .bg-amber-950\/60,
+html[data-theme="daylight"] .bg-amber-950\/40,
 html[data-theme="daylight"] .bg-amber-950\/30,
 html[data-theme="daylight"] .bg-amber-950\/20,
 html[data-theme="daylight"] .bg-amber-500\/10,
 html[data-theme="daylight"] .bg-amber-500\/15 {
-  background-color: rgba(180, 83, 9, 0.09) !important;
+  background-color: rgba(180, 83, 9, 0.1) !important;
 }
 
+html[data-theme="daylight"] .bg-violet-950\/40,
 html[data-theme="daylight"] .bg-violet-950\/30,
 html[data-theme="daylight"] .bg-violet-950\/20,
-html[data-theme="daylight"] .bg-violet-500\/15 {
-  background-color: rgba(109, 40, 217, 0.09) !important;
+html[data-theme="daylight"] .bg-violet-500\/15,
+html[data-theme="daylight"] .bg-violet-500\/20 {
+  background-color: rgba(109, 40, 217, 0.1) !important;
 }
 
 html[data-theme="daylight"] .bg-rose-500\/10,
+html[data-theme="daylight"] .bg-rose-950\/40,
 html[data-theme="daylight"] .bg-rose-950\/30 {
-  background-color: rgba(190, 18, 60, 0.09) !important;
+  background-color: rgba(190, 18, 60, 0.1) !important;
 }
 
+html[data-theme="daylight"] .border-slate-900,
 html[data-theme="daylight"] .border-slate-800,
 html[data-theme="daylight"] .border-slate-800\/80,
 html[data-theme="daylight"] .border-slate-800\/70,
@@ -819,6 +828,19 @@ html[data-theme="daylight"] .border-slate-700\/80,
 html[data-theme="daylight"] .border-white\/10,
 html[data-theme="daylight"] .border-white\/15 {
   border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+html[data-theme="daylight"] .border-cyan-500\/50,
+html[data-theme="daylight"] .border-cyan-500\/40,
+html[data-theme="daylight"] .border-emerald-500\/40,
+html[data-theme="daylight"] .border-violet-500\/50,
+html[data-theme="daylight"] .border-violet-500\/40,
+html[data-theme="daylight"] .border-violet-500\/30 {
+  border-color: rgba(8, 145, 178, 0.35) !important;
+}
+
+html[data-theme="daylight"] .hover\:text-white:hover {
+  color: #09090f !important;
 }
 
 html[data-theme="daylight"] .text-sky-400,
